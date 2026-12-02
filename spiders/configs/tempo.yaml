@@ -1,0 +1,20 @@
+name: tempo
+source_name: Tempo.co
+base_url: https://www.tempo.co
+start_urls:
+  - https://www.tempo.co/
+allowed_domains:
+  - tempo.co
+link_selector: 'article a::attr(href)'
+link_allow: 'tempo\.co/(?!foto/|video/|tag/)[a-z-]+/[^/]+-\d{6,}$'
+max_articles: 20
+download_delay: 1.5
+concurrent_requests_per_domain: 1
+selectors:
+  title: 'h1'
+  canonical_url: 'link[rel="canonical"]::attr(href)'
+date:
+  timezone: Asia/Jakarta
+json_ld:
+  body: articleBody
+  published_at: datePublished

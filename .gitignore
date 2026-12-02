@@ -1,0 +1,27 @@
+# Local agent context
+AGENTS.md
+.opencode/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Crawl output
+data/
+crawl_data/
+.scrapling_cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
