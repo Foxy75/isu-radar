@@ -1,0 +1,25 @@
+name: antara
+source_name: ANTARA News
+base_url: https://www.antaranews.com
+discovery:
+  type: rss
+  urls:
+    - https://www.antaranews.com/rss/terkini.xml
+allowed_domains:
+  - antaranews.com
+link_selector: 'a[href*="/berita/"]::attr(href)'
+link_allow: 'antaranews\.com/berita/\d+/'
+max_articles: 20
+download_delay: 1.5
+concurrent_requests_per_domain: 1
+adaptive: true
+user_agent: "IsuRadarBot/0.1 (+https://github.com/isu-radar)"
+max_retries: 2
+selectors:
+  title: 'h1.detail-title, h1'
+  body: 'div.post-content p, div.wrap__article-detail-content p'
+  canonical_url: 'link[rel="canonical"]::attr(href)'
+  published_at: 'span.article-date, time'
+  author: 'span.author-name, p.text-muted'
+date:
+  timezone: Asia/Jakarta

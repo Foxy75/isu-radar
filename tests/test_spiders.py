@@ -1,7 +1,8 @@
-"""Tests for configuration, extraction, storage, and the spider factory."""
+"""Tests for configuration, extraction, adaptive parsing, storage, and CLI."""
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,26 +10,34 @@ from types import SimpleNamespace
 import pytest
 from scrapling.parser import Selector
 
-from spiders.config import load_config
-from spiders.extract import extract_links, parse_article
+from spiders.config import DEFAULT_USER_AGENT, load_all_configs, load_config
+from spiders.extract import (
+    extract_links,
+    extract_rss_links,
+    extract_sitemap_links,
+    parse_article,
+)
 from spiders.portal import build_spider
 from spiders.storage import save_raw_html
 
 CONFIG_DIR = Path(__file__).parents[1] / "spiders" / "configs"
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
 def test_portal_configs_load() -> None:
-    """All three portal YAML files validate."""
+    """All four portal YAML files validate."""
     configs = {
-        name: load_config(CONFIG_DIR / f"{name}.yaml")
-        for name in ("kompas", "detik", "tempo")
+        config.name: config for config in load_all_configs(CONFIG_DIR)
     }
 
+    assert {"kompas", "detik", "tempo", "antara"} <= set(configs)
     assert configs["kompas"].source_name == "Kompas.com"
     assert configs["detik"].source_name == "Detik.com"
     assert configs["tempo"].json_ld is not None
     assert configs["tempo"].json_ld.body == "articleBody"
     assert all(config.max_articles > 0 for config in configs.values())
+    assert all(config.user_agent == DEFAULT_USER_AGENT for config in configs.values())
+    assert all(config.adaptive is True for config in configs.values())
 
 
 @pytest.mark.parametrize(
@@ -75,11 +84,31 @@ def test_extract_links_filters_duplicates(
     assert extract_links(page, config, base_url) == expected
 
 
+def test_extract_rss_and_sitemap_links() -> None:
+    """RSS and sitemap link extractors filter by domain and regex."""
+    kompas = load_config(CONFIG_DIR / "kompas.yaml")
+    rss_xml = (FIXTURES_DIR / "kompas_rss.xml").read_text(encoding="utf-8")
+    assert extract_rss_links(rss_xml, kompas, kompas.discovery.urls[0]) == [
+        "https://www.kompas.com/tren/read/2026/11/30/190000965/story",
+        "https://www.kompas.com/tren/read/2026/11/29/100000001/old-story",
+    ]
+
+    sitemap_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://www.kompas.com/tren/read/2026/11/30/190000965/story</loc></url>
+      <url><loc>https://www.kompas.com/tag/politik</loc></url>
+    </urlset>"""
+    assert extract_sitemap_links(sitemap_xml, kompas, kompas.base_url) == [
+        "https://www.kompas.com/tren/read/2026/11/30/190000965/story",
+    ]
+
+
 KOMPAS_HTML = """
 <html><head>
 <link rel="canonical" href="https://www.kompas.com/tren/read/2026/11/30/190000965/story">
 </head><body>
 <h1 class="read__title">Media Asing Soroti Pidato</h1>
+<div class="read__author">Budi Santoso</div>
 <div class="read__time"><a href="https://www.kompas.com">Kompas.com</a>, 30 November 2026, 19:00 WIB</div>
 <div class="read__content"><p>Paragraf satu.</p><p>Paragraf dua.</p></div>
 </body></html>
@@ -90,6 +119,7 @@ DETIK_HTML = """
 <link rel="canonical" href="https://news.detik.com/berita/d-8777040/story">
 </head><body>
 <h1 class="detail__title">Penampakan Listyo Sigit</h1>
+<div class="detail__author">Andi Wijaya</div>
 <div class="detail__date">Senin, 30 Nov 2026 18:16 WIB</div>
 <div class="detail__body-text"><p>Paragraf satu.</p><p>SCROLL TO CONTINUE WITH CONTENT</p><p>Paragraf dua.</p></div>
 </body></html>
@@ -100,6 +130,7 @@ TEMPO_HTML = """
 <link rel="canonical" href="https://www.tempo.co/politik/gaji-guru-tak-layak-2307180">
 <script type="application/ld+json">
 {"@type":"NewsArticle","headline":"Cerita Guru",
+ "author":{"@type":"Person","name":"Dewi Lestari"},
  "datePublished":"2026-11-30T13:15:00+07:00",
  "articleBody":"DALAM peringatan Hari Guru Nasional. Isi artikel."}
 </script>
@@ -108,28 +139,31 @@ TEMPO_HTML = """
 
 
 @pytest.mark.parametrize(
-    ("name", "html", "url", "title", "published_at"),
+    ("name", "html", "url", "title", "author", "published_at"),
     [
         (
             "kompas",
             KOMPAS_HTML,
             "https://www.kompas.com/tren/read/2026/11/30/190000965/story",
             "Media Asing Soroti Pidato",
-            "2026-11-30T19:00:00+07:00",
+            "Budi Santoso",
+            "2026-11-30T12:00:00+00:00",
         ),
         (
             "detik",
             DETIK_HTML,
             "https://news.detik.com/berita/d-8777040/story",
             "Penampakan Listyo Sigit",
-            "2026-11-30T18:16:00+07:00",
+            "Andi Wijaya",
+            "2026-11-30T11:16:00+00:00",
         ),
         (
             "tempo",
             TEMPO_HTML,
             "https://www.tempo.co/politik/gaji-guru-tak-layak-2307180",
             "Cerita Guru Ambil Pekerjaan Sampingan",
-            "2026-11-30T13:15:00+07:00",
+            "Dewi Lestari",
+            "2026-11-30T06:15:00+00:00",
         ),
     ],
 )
@@ -138,14 +172,16 @@ def test_parse_article(
     html: str,
     url: str,
     title: str,
+    author: str,
     published_at: str,
 ) -> None:
-    """Each portal yields normalized article fields."""
+    """Each portal yields normalized UTC article fields including author."""
     config = load_config(CONFIG_DIR / f"{name}.yaml")
     item = parse_article(Selector(html), url, config)
 
     assert item is not None
     assert item["title"] == title
+    assert item["author"] == author
     assert item["url"] == url
     assert item["canonical_url"] == url
     assert item["published_at"] == published_at
@@ -155,16 +191,114 @@ def test_parse_article(
     assert "SCROLL TO CONTINUE" not in body
 
 
-def test_build_spider_uses_config() -> None:
-    """The spider factory applies portal settings to the class."""
+def test_adaptive_layout_change(tmp_path: Path) -> None:
+    """Scrapling adaptive mode relocates title and body after CSS class changes."""
     config = load_config(CONFIG_DIR / "kompas.yaml")
-    spider_class = build_spider(config, raw_dir=Path("/tmp/raw"))
+    storage_args = {
+        "storage_file": str(tmp_path / "adaptive.db"),
+        "url": config.base_url,
+    }
+
+    original_html = (FIXTURES_DIR / "kompas_article.html").read_text(encoding="utf-8")
+    original_page = Selector(
+        original_html,
+        url=config.base_url,
+        adaptive=True,
+        storage_args=storage_args,
+    )
+    first = parse_article(
+        original_page,
+        "https://www.kompas.com/tren/read/2026/11/30/190000965/story",
+        config,
+    )
+    assert first is not None
+    assert first["title"] == "Media Asing Soroti Pidato Presiden di Jakarta"
+
+    changed_html = (FIXTURES_DIR / "kompas_article_relocated.html").read_text(
+        encoding="utf-8"
+    )
+    changed_page = Selector(
+        changed_html,
+        url=config.base_url,
+        adaptive=True,
+        storage_args=storage_args,
+    )
+    relocated = parse_article(
+        changed_page,
+        "https://www.kompas.com/tren/read/2026/12/01/080000123/update",
+        config,
+    )
+    assert relocated is not None
+    assert relocated["title"] == "Media Asing Soroti Pidato Ekonomi Baru"
+    assert relocated["body"] is not None
+    assert "kebijakan ekonomi terbaru" in relocated["body"]
+
+
+def test_fourth_portal_yaml_only(tmp_path: Path) -> None:
+    """Adding a 4th portal works via YAML config only without Python edits."""
+    antara = load_config(CONFIG_DIR / "antara.yaml")
+    rss_xml = (FIXTURES_DIR / "antara_rss.xml").read_text(encoding="utf-8")
+    links = extract_rss_links(rss_xml, antara, antara.discovery.urls[0])
+    assert links == ["https://www.antaranews.com/berita/4500123/inflasi-terkendali"]
+
+    html = (FIXTURES_DIR / "antara_article.html").read_text(encoding="utf-8")
+    item = parse_article(Selector(html), links[0], antara)
+    assert item is not None
+    assert item["title"] == "Inflasi Nasional Terkendali Sepanjang Kuartal"
+    assert item["author"] == "Siti Rahma"
+    assert item["published_at"] == "2026-11-30T07:30:00+00:00"
+
+    spider_cls = build_spider(antara, raw_dir=tmp_path / "raw", adaptive_db=tmp_path / "el.db")
+    assert spider_cls.name == "antara"
+
+
+def test_incremental_skip_known_urls(tmp_path: Path) -> None:
+    """Spider discovery skips URLs already known before queueing requests."""
+    config = load_config(CONFIG_DIR / "kompas.yaml")
+    known = {"https://www.kompas.com/tren/read/2026/11/30/190000965/story"}
+    spider_cls = build_spider(
+        config,
+        raw_dir=tmp_path / "raw",
+        known_urls=known,
+        adaptive_db=tmp_path / "el.db",
+    )
+    spider = spider_cls()
+
+    rss_bytes = (FIXTURES_DIR / "kompas_rss.xml").read_bytes()
+    followed: list[str] = []
+
+    class FakeResponse:
+        status = 200
+        url = config.discovery.urls[0]
+        body = rss_bytes
+
+        def follow(self, url: str, callback=None):
+            followed.append(url)
+            return SimpleNamespace(url=url, callback=callback)
+
+    async def collect():
+        return [req async for req in spider.parse(FakeResponse())]
+
+    requests = asyncio.run(collect())
+    assert len(requests) == 1
+    assert followed == [
+        "https://www.kompas.com/tren/read/2026/11/29/100000001/old-story"
+    ]
+
+
+def test_build_spider_uses_config(tmp_path: Path) -> None:
+    """The spider factory applies portal settings and custom User-Agent."""
+    config = load_config(CONFIG_DIR / "kompas.yaml")
+    spider_class = build_spider(
+        config, raw_dir=tmp_path / "raw", adaptive_db=tmp_path / "el.db"
+    )
 
     assert spider_class.name == "kompas"
     assert spider_class.start_urls == config.start_urls
     assert spider_class.allowed_domains == set(config.allowed_domains)
     assert spider_class.robots_txt_obey is True
     assert spider_class.download_delay == config.download_delay
+    assert spider_class.max_blocked_retries == config.max_retries
 
 
 def test_save_raw_html(tmp_path: Path) -> None:
@@ -179,7 +313,7 @@ def test_save_raw_html(tmp_path: Path) -> None:
 
 
 def test_run_cli(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The CLI loads one config and delegates to the crawl orchestrator."""
+    """The CLI loads one config or --all and delegates to crawl orchestrators."""
     from spiders import run
 
     outcome = SimpleNamespace(
@@ -194,11 +328,22 @@ def test_run_cli(monkeypatch: pytest.MonkeyPatch) -> None:
         run, "load_config", lambda path: SimpleNamespace(name="kompas")
     )
     monkeypatch.setattr(run, "get_engine", lambda: object())
-    monkeypatch.setattr(run, "create_all", lambda engine: None)
     monkeypatch.setattr(run, "get_session_factory", lambda engine: object())
     monkeypatch.setattr(
         run, "run_portal", lambda config, session_factory: outcome
     )
     monkeypatch.setattr(sys, "argv", ["run.py", "kompas"])
+    assert run.main() == 0
 
+    monkeypatch.setattr(
+        run,
+        "load_all_configs",
+        lambda path: [SimpleNamespace(name="kompas")],
+    )
+    monkeypatch.setattr(
+        run,
+        "run_all_portals",
+        lambda configs, session_factory: {"kompas": outcome},
+    )
+    monkeypatch.setattr(sys, "argv", ["run.py", "--all"])
     assert run.main() == 0

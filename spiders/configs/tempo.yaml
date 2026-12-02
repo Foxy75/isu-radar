@@ -1,8 +1,10 @@
 name: tempo
 source_name: Tempo.co
 base_url: https://www.tempo.co
-start_urls:
-  - https://www.tempo.co/
+discovery:
+  type: rss
+  urls:
+    - https://www.tempo.co/rss
 allowed_domains:
   - tempo.co
 link_selector: 'article a::attr(href)'
@@ -10,11 +12,16 @@ link_allow: 'tempo\.co/(?!foto/|video/|tag/)[a-z-]+/[^/]+-\d{6,}$'
 max_articles: 20
 download_delay: 1.5
 concurrent_requests_per_domain: 1
+adaptive: true
+user_agent: "IsuRadarBot/0.1 (+https://github.com/isu-radar)"
+max_retries: 2
 selectors:
   title: 'h1'
   canonical_url: 'link[rel="canonical"]::attr(href)'
+  author: 'div.author-name, span.author'
 date:
   timezone: Asia/Jakarta
 json_ld:
   body: articleBody
   published_at: datePublished
+  author: author

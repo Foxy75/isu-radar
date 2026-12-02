@@ -1,9 +1,15 @@
-"""Store raw HTML before it is parsed."""
+"""Store raw HTML and adaptive selector state."""
 
 from __future__ import annotations
 
+import os
 from hashlib import sha256
 from pathlib import Path
+
+
+def get_adaptive_db_path() -> Path:
+    """Return the SQLite path used by Scrapling adaptive selector storage."""
+    return Path(os.getenv("ADAPTIVE_DB_PATH", ".scrapling_cache/elements.db"))
 
 
 def save_raw_html(

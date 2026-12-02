@@ -7,6 +7,7 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -28,13 +29,14 @@ class Source(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     base_url: Mapped[str] = mapped_column(String(500), nullable=False)
-    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    config_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-    articles: Mapped[list["Article"]] = relationship(back_populates="source")
-    crawl_runs: Mapped[list["CrawlRun"]] = relationship(back_populates="source")
+    articles: Mapped[list[Article]] = relationship(back_populates="source")
+    crawl_runs: Mapped[list[CrawlRun]] = relationship(back_populates="source")
 
 
 class Article(Base):
@@ -47,11 +49,14 @@ class Article(Base):
         ForeignKey("sources.id"), nullable=False, index=True
     )
     url: Mapped[str] = mapped_column(String(1000), nullable=False)
-    canonical_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    canonical_url: Mapped[str | None] = mapped_column(
+        String(1000), unique=True, nullable=True
+    )
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    author: Mapped[str | None] = mapped_column(String(255), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        DateTime(timezone=True), nullable=True, index=True
     )
     scraped_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -59,11 +64,15 @@ class Article(Base):
     content_hash: Mapped[str] = mapped_column(
         String(64), unique=True, nullable=False
     )
+    raw_html_ref: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    language: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="id", server_default="id"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-    source: Mapped["Source"] = relationship(back_populates="articles")
+    source: Mapped[Source] = relationship(back_populates="articles")
 
 
 class CrawlRun(Base):
@@ -88,6 +97,14 @@ class CrawlRun(Base):
         Integer, nullable=False, default=0
     )
     articles_new: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    pages_attempted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    pages_ok: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    pages_failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    selector_failures: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    avg_latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    source: Mapped["Source"] = relationship(back_populates="crawl_runs")
+    source: Mapped[Source] = relationship(back_populates="crawl_runs")

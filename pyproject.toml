@@ -11,10 +11,16 @@ dependencies = [
     "scrapling[fetchers]>=0.5,<0.6",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.1",
+    "alembic>=1.13",
     "pydantic>=2",
     "pyyaml>=6",
     "python-dotenv>=1",
+]
+
+[project.optional-dependencies]
+dev = [
     "pytest>=8",
+    "ruff>=0.8",
 ]
 
 [tool.setuptools.packages.find]
@@ -23,3 +29,7 @@ include = ["spiders*", "pipeline*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88

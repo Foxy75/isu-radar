@@ -1,8 +1,10 @@
 name: detik
 source_name: Detik.com
 base_url: https://www.detik.com
-start_urls:
-  - https://www.detik.com/
+discovery:
+  type: rss
+  urls:
+    - https://news.detik.com/berita/rss
 allowed_domains:
   - detik.com
 link_selector: 'a[href*="/d-"]::attr(href)'
@@ -12,11 +14,15 @@ body_ignore:
 max_articles: 20
 download_delay: 1.0
 concurrent_requests_per_domain: 1
+adaptive: true
+user_agent: "IsuRadarBot/0.1 (+https://github.com/isu-radar)"
+max_retries: 2
 selectors:
   title: 'h1.detail__title'
   body: 'div.detail__body-text p'
   canonical_url: 'link[rel="canonical"]::attr(href)'
   published_at: 'div.detail__date'
+  author: 'div.detail__author'
 date:
   regex: '(\d{1,2} \w+ \d{4} \d{1,2}:\d{2})'
   format: '%d %b %Y %H:%M'

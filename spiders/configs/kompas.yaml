@@ -1,8 +1,10 @@
 name: kompas
 source_name: Kompas.com
 base_url: https://www.kompas.com
-start_urls:
-  - https://www.kompas.com/
+discovery:
+  type: rss
+  urls:
+    - https://www.kompas.com/rss
 allowed_domains:
   - kompas.com
 link_selector: 'a[href*="/read/"]::attr(href)'
@@ -10,11 +12,15 @@ link_allow: 'kompas\.com/.*/read/'
 max_articles: 20
 download_delay: 1.0
 concurrent_requests_per_domain: 1
+adaptive: true
+user_agent: "IsuRadarBot/0.1 (+https://github.com/isu-radar)"
+max_retries: 2
 selectors:
   title: 'h1.read__title'
   body: 'div.read__content p'
   canonical_url: 'link[rel="canonical"]::attr(href)'
   published_at: 'div.read__time'
+  author: 'div.read__author, div.credit-title-name'
 date:
   regex: '(\d{1,2} \w+ \d{4},? \d{1,2}:\d{2})'
   format: '%d %B %Y, %H:%M'
