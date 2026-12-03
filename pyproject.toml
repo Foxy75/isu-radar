@@ -21,6 +21,9 @@ dependencies = [
     "numpy>=2.4.6",
     "huggingface-hub>=2.5.0",
     "scikit-learn>=1.9.1",
+    "umap-learn>=0.5",
+    "hdbscan>=0.8",
+    "apscheduler>=3.10,<4",
 ]
 
 [project.optional-dependencies]
