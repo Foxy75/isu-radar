@@ -1,0 +1,97 @@
+entities:
+  - canonical_name: Joko Widodo
+    type: PER
+    aliases:
+      - Jokowi
+      - Presiden Jokowi
+      - Ir. Joko Widodo
+  - canonical_name: Prabowo Subianto
+    type: PER
+    aliases:
+      - Prabowo
+      - Presiden Prabowo
+      - Menhan Prabowo
+  - canonical_name: Gibran Rakabuming Raka
+    type: PER
+    aliases:
+      - Gibran
+      - Wapres Gibran
+  - canonical_name: Sri Mulyani Indrawati
+    type: PER
+    aliases:
+      - Sri Mulyani
+      - Menkeu Sri Mulyani
+  - canonical_name: Anies Baswedan
+    type: PER
+    aliases:
+      - Anies
+  - canonical_name: Ganjar Pranowo
+    type: PER
+    aliases:
+      - Ganjar
+  - canonical_name: Kementerian Keuangan
+    type: ORG
+    aliases:
+      - Kemenkeu
+      - Kementerian Keuangan RI
+  - canonical_name: Dewan Perwakilan Rakyat
+    type: ORG
+    aliases:
+      - DPR
+      - DPR RI
+  - canonical_name: Komisi Pemberantasan Korupsi
+    type: ORG
+    aliases:
+      - KPK
+  - canonical_name: Bank Indonesia
+    type: ORG
+    aliases:
+      - BI
+  - canonical_name: Mahkamah Konstitusi
+    type: ORG
+    aliases:
+      - MK
+  - canonical_name: Tentara Nasional Indonesia
+    type: ORG
+    aliases:
+      - TNI
+  - canonical_name: Kepolisian Negara Republik Indonesia
+    type: ORG
+    aliases:
+      - Polri
+  - canonical_name: Badan Pusat Statistik
+    type: ORG
+    aliases:
+      - BPS
+  - canonical_name: Otoritas Jasa Keuangan
+    type: ORG
+    aliases:
+      - OJK
+  - canonical_name: Jakarta
+    type: LOC
+    aliases:
+      - DKI Jakarta
+      - Daerah Khusus Jakarta
+      - DKJ
+  - canonical_name: Ibu Kota Nusantara
+    type: LOC
+    aliases:
+      - IKN
+      - Nusantara
+  - canonical_name: Jawa Barat
+    type: LOC
+    aliases:
+      - Jabar
+  - canonical_name: Jawa Timur
+    type: LOC
+    aliases:
+      - Jatim
+  - canonical_name: Surabaya
+    type: LOC
+    aliases:
+      - Kota Surabaya
+  - canonical_name: Indonesia
+    type: LOC
+    aliases:
+      - RI
+      - Republik Indonesia
