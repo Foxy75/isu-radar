@@ -54,10 +54,10 @@ def build_spider(
         def __init__(self, *args, **kwargs):
             self._known_urls = known_set
             self._queued = 0
-            self._pages_attempted = 0
-            self._pages_ok = 0
-            self._pages_failed = 0
-            self._selector_failures = 0
+            self.pages_attempted = 0
+            self.pages_ok = 0
+            self.pages_failed = 0
+            self.selector_failures = 0
             self._latencies_ms: list[float] = []
             self._errors: list[str] = []
             super().__init__(*args, **kwargs)
@@ -66,7 +66,6 @@ def build_spider(
             selector_config: dict[str, object] = {"adaptive": config.adaptive}
             if config.adaptive:
                 db_path.parent.mkdir(parents=True, exist_ok=True)
-                selector_config["adaptive_domain"] = config.base_url
                 selector_config["storage_args"] = {
                     "storage_file": str(db_path),
                     "url": config.base_url,
@@ -77,19 +76,17 @@ def build_spider(
                 retries=config.max_retries,
                 selector_config=selector_config,
             )
-            client = getattr(session, "_client", None)
-            make_request = getattr(client, "_make_request", None)
-            if callable(make_request):
-                latencies = self._latencies_ms
+            orig_fetch = manager.fetch
+            latencies = self._latencies_ms
 
-                async def _timed_make_request(*req_args, **req_kwargs):
-                    started = perf_counter()
-                    try:
-                        return await make_request(*req_args, **req_kwargs)
-                    finally:
-                        latencies.append((perf_counter() - started) * 1000.0)
+            async def _timed_fetch(request: Request) -> Response:
+                started = perf_counter()
+                try:
+                    return await orig_fetch(request)
+                finally:
+                    latencies.append((perf_counter() - started) * 1000.0)
 
-                client._make_request = _timed_make_request
+            manager.fetch = _timed_fetch  # type: ignore[method-assign]
             manager.add("default", session)
 
         async def parse(self, response: Response):
@@ -118,9 +115,9 @@ def build_spider(
                 yield response.follow(link, callback=self.parse_article)
 
         async def parse_article(self, response: Response):
-            self._pages_attempted += 1
+            self.pages_attempted += 1
             if response.status != 200:
-                self._pages_failed += 1
+                self.pages_failed += 1
                 self._errors.append(f"HTTP {response.status}: {response.url}")
                 return
             raw_path = save_raw_html(
@@ -128,12 +125,12 @@ def build_spider(
             )
             item = parse_article_page(response, response.url, config)
             if item is None:
-                self._selector_failures += 1
-                self._pages_failed += 1
+                self.selector_failures += 1
+                self.pages_failed += 1
                 self._errors.append(f"selector failure: {response.url}")
                 self.logger.warning("Could not parse article: %s", response.url)
                 return
-            self._pages_ok += 1
+            self.pages_ok += 1
             item["source"] = config.name
             item["raw_html_ref"] = str(raw_path)
             item["language"] = config.language
@@ -143,8 +140,8 @@ def build_spider(
         async def on_error(self, request: Request, error: Exception) -> None:
             self._errors.append(f"{request.url}: {error}")
             if getattr(request.callback, "__name__", None) == "parse_article":
-                self._pages_attempted += 1
-                self._pages_failed += 1
+                self.pages_attempted += 1
+                self.pages_failed += 1
 
         async def on_close(self) -> None:
             await super().on_close()
@@ -156,10 +153,10 @@ def build_spider(
                 )
                 self._engine.stats.custom_stats.update(
                     {
-                        "pages_attempted": self._pages_attempted,
-                        "pages_ok": self._pages_ok,
-                        "pages_failed": self._pages_failed,
-                        "selector_failures": self._selector_failures,
+                        "pages_attempted": self.pages_attempted,
+                        "pages_ok": self.pages_ok,
+                        "pages_failed": self.pages_failed,
+                        "selector_failures": self.selector_failures,
                         "avg_latency_ms": avg_latency,
                         "error_summary": (
                             "; ".join(self._errors[:10]) if self._errors else None

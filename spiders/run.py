@@ -39,7 +39,11 @@ def main() -> int:
     session_factory = get_session_factory(engine)
 
     if args.all:
-        configs = load_all_configs(CONFIG_DIR)
+        configs = [
+            config
+            for config in load_all_configs(CONFIG_DIR)
+            if getattr(config, "is_active", True)
+        ]
         results = run_all_portals(configs, session_factory)
         exit_code = 0
         for name, outcome in results.items():

@@ -301,6 +301,59 @@ def test_build_spider_uses_config(tmp_path: Path) -> None:
     assert spider_class.max_blocked_retries == config.max_retries
 
 
+def test_portal_spider_preserves_url_and_records_latency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PortalSpider keeps article URLs intact and records latency in custom_stats."""
+    from scrapling.spiders import Request, Response
+
+    config = load_config(CONFIG_DIR / "kompas.yaml")
+    spider_cls = build_spider(
+        config, raw_dir=tmp_path / "raw", adaptive_db=tmp_path / "el.db"
+    )
+    spider = spider_cls()
+    article_url = "https://www.kompas.com/tren/read/2026/11/30/190000965/story"
+    html = (FIXTURES_DIR / "kompas_article.html").read_bytes()
+    session = spider._session_manager.get("default")
+    assert "adaptive_domain" not in session.selector_config
+
+    async def fake_fetch(req: Request) -> Response:
+        resp = Response(
+            url=req.url,
+            content=html,
+            status=200,
+            reason="OK",
+            cookies={},
+            headers={},
+            request_headers={},
+            **session.selector_config,
+        )
+        resp.request = req
+        return resp
+
+    async def run_check():
+        spider._session_manager._sessions["default"]._is_alive = True
+        monkeypatch.setattr(
+            spider._session_manager._sessions["default"], "_client", object(), raising=False
+        )
+        req = Request(article_url, callback=spider.parse_article)
+        resp = await fake_fetch(req)
+        items = [item async for item in spider.parse_article(resp)]
+        spider._latencies_ms.append(12.34)
+        spider._engine = SimpleNamespace(
+            stats=SimpleNamespace(custom_stats={})
+        )
+        await spider.on_close()
+        return items, spider._engine.stats.custom_stats
+
+    items, custom_stats = asyncio.run(run_check())
+    assert len(items) == 1
+    assert items[0]["url"] == article_url
+    assert custom_stats["pages_attempted"] == 1
+    assert custom_stats["pages_ok"] == 1
+    assert custom_stats["avg_latency_ms"] == 12.34
+
+
 def test_save_raw_html(tmp_path: Path) -> None:
     """Raw HTML is written under the source directory."""
     path = save_raw_html(

@@ -74,16 +74,27 @@ def run_portal(
         spider = _build_spider(spider_factory, config, known_urls)
         result = spider.start()
 
-        pages_attempted = getattr(
-            spider, "pages_attempted", result.stats.requests_count
+        custom_stats = getattr(result.stats, "custom_stats", None) or {}
+        pages_attempted = custom_stats.get(
+            "pages_attempted",
+            getattr(spider, "pages_attempted", result.stats.requests_count),
         )
-        pages_ok = getattr(spider, "pages_ok", len(result.items))
-        pages_failed = getattr(
-            spider, "pages_failed", result.stats.failed_requests_count
+        pages_ok = custom_stats.get(
+            "pages_ok", getattr(spider, "pages_ok", len(result.items))
         )
-        selector_failures = getattr(spider, "selector_failures", 0)
-        avg_latency_ms = getattr(spider, "avg_latency_ms", None)
-        error_summary = getattr(spider, "error_summary", None)
+        pages_failed = custom_stats.get(
+            "pages_failed",
+            getattr(spider, "pages_failed", result.stats.failed_requests_count),
+        )
+        selector_failures = custom_stats.get(
+            "selector_failures", getattr(spider, "selector_failures", 0)
+        )
+        avg_latency_ms = custom_stats.get(
+            "avg_latency_ms", getattr(spider, "avg_latency_ms", None)
+        )
+        error_summary = custom_stats.get(
+            "error_summary", getattr(spider, "error_summary", None)
+        )
 
         with session_factory() as session:
             source = session.get(Source, source_id)
