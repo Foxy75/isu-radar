@@ -1,8 +1,17 @@
 services:
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     container_name: isu-radar-postgres
     restart: unless-stopped
+    mem_limit: 220m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - max_connections=15
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-isu_radar}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-isu_radar}
