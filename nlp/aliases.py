@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
+import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-import yaml
 
 from pipeline.models import Entity, EntityAlias
 

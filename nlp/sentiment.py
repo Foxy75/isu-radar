@@ -6,12 +6,14 @@ import argparse
 import json
 import os
 import pickle
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
@@ -90,12 +92,12 @@ class OnnxSentimentClassifier:
 
         try:
             onnx_file = hf_hub_download(repo_id=self.hf_repo, filename="model_quantized.onnx")
-        except Exception:
+        except (EntryNotFoundError, OSError):
             onnx_file = hf_hub_download(repo_id=self.hf_repo, filename="model.onnx")
         tok_file = hf_hub_download(repo_id=self.hf_repo, filename="tokenizer.json")
         try:
             cfg_file: Path | None = Path(hf_hub_download(repo_id=self.hf_repo, filename="config.json"))
-        except Exception:
+        except (EntryNotFoundError, OSError):
             cfg_file = None
         return Path(onnx_file), Path(tok_file), cfg_file
 
@@ -135,7 +137,7 @@ class TfidfSentimentClassifier:
             ("clf", LogisticRegression(max_iter=1000, class_weight="balanced")),
         ])
 
-    def fit(self, texts: Sequence[str], labels: Sequence[str]) -> "TfidfSentimentClassifier":
+    def fit(self, texts: Sequence[str], labels: Sequence[str]) -> TfidfSentimentClassifier:
         self.pipeline.fit(list(texts), list(labels))
         return self
 
@@ -161,7 +163,7 @@ class TfidfSentimentClassifier:
         return out
 
     @classmethod
-    def load(cls, path: str | Path) -> "TfidfSentimentClassifier":
+    def load(cls, path: str | Path) -> TfidfSentimentClassifier:
         obj = cls()
         with Path(path).open("rb") as f:
             obj.pipeline = pickle.load(f)

@@ -77,7 +77,12 @@ def train_and_export_indobert(
     import torch
     from onnxruntime.quantization import QuantType, quantize_dynamic
     from torch.utils.data import Dataset
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer, Trainer, TrainingArguments
+    from transformers import (
+        AutoModelForSequenceClassification,
+        AutoTokenizer,
+        Trainer,
+        TrainingArguments,
+    )
 
     base_model = "indolem/indobert-base-uncased"
     tokenizer = AutoTokenizer.from_pretrained(base_model)

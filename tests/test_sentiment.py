@@ -11,7 +11,12 @@ from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 
-from nlp.sentiment import OnnxSentimentClassifier, TfidfSentimentClassifier, main, run_sentiment
+from nlp.sentiment import (
+    OnnxSentimentClassifier,
+    TfidfSentimentClassifier,
+    main,
+    run_sentiment,
+)
 from pipeline.models import Article, ArticleSentiment, Base, Source
 
 
