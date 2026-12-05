@@ -1,7 +1,7 @@
 services:
-  postgres:
+  db:
     image: pgvector/pgvector:pg16
-    container_name: isu-radar-postgres
+    container_name: isu-radar-db
     restart: unless-stopped
     mem_limit: 220m
     command:
@@ -25,6 +25,34 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: isu-radar-pipeline
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-isu_radar}:${POSTGRES_PASSWORD:-isu_radar}@db:5432/${POSTGRES_DB:-isu_radar}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    container_name: isu-radar-dashboard
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-isu_radar}:${POSTGRES_PASSWORD:-isu_radar}@db:5432/${POSTGRES_DB:-isu_radar}
 
 volumes:
   postgres_data:
