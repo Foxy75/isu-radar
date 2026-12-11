@@ -9,7 +9,7 @@ COPY pyproject.toml ./
 COPY pipeline ./pipeline
 COPY dashboard ./dashboard
 
-RUN pip install --no-cache-dir . streamlit
+RUN pip install --no-cache-dir .
 
 EXPOSE 8501
 

@@ -24,6 +24,9 @@ dependencies = [
     "umap-learn>=0.5",
     "hdbscan>=0.8",
     "apscheduler>=3.10,<4",
+    "streamlit>=1.40",
+    "plotly>=5.24",
+    "pandas>=2.2",
 ]
 
 [project.optional-dependencies]

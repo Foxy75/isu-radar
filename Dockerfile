@@ -11,7 +11,8 @@ COPY spiders ./spiders
 COPY pipeline ./pipeline
 COPY nlp ./nlp
 COPY alerts ./alerts
+COPY scheduler ./scheduler
 
 RUN pip install --no-cache-dir .
 
-CMD ["python", "-m", "pipeline.crawl"]
+CMD ["python", "-m", "scheduler.jobs"]
