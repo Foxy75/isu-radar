@@ -19,7 +19,7 @@ def topic_portal_heatmap(df: pd.DataFrame) -> go.Figure:
         aspect="auto",
         labels={"color": "Articles"},
     )
-    fig.update_layout(margin=dict(l=10, r=10, t=20, b=10), paper_bgcolor=PALETTE["surface"])
+    fig.update_layout(margin={"l": 10, "r": 10, "t": 20, "b": 10}, paper_bgcolor=PALETTE["surface"])
     return fig
 
 
@@ -35,7 +35,7 @@ def entity_bar_chart(df: pd.DataFrame) -> go.Figure:
     )
     fig.update_layout(
         yaxis={"categoryorder": "total ascending"},
-        margin=dict(l=10, r=10, t=20, b=10),
+        margin={"l": 10, "r": 10, "t": 20, "b": 10},
         paper_bgcolor=PALETTE["surface"],
     )
     return fig
