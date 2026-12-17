@@ -1,0 +1,38 @@
+{
+  "measured_at": "2026-12-17",
+  "environment": {
+    "host": "Windows 11 local",
+    "postgres": "Docker pgvector/pgvector:pg16, mem_limit 220m (shared_buffers=64MB, work_mem=2MB, max_connections=15)",
+    "python": "uv, 3.11+, INT8 ONNX only (no torch)"
+  },
+  "ram_mb": {
+    "postgres_container": 54.4,
+    "postgres_container_limit": 220,
+    "dashboard_streamlit_rss": 412.2,
+    "pipeline_alerts_dry_run_rss": 40.7,
+    "total_budget": 900,
+    "within_budget": true
+  },
+  "e2e_verification": {
+    "pages_tested": [
+      "Overview",
+      "Issue Explorer",
+      "Entity Watch",
+      "Alerts",
+      "Scraper Health",
+      "Search"
+    ],
+    "empty_db_ok": true,
+    "populated_db_ok": true,
+    "acknowledge_button_updates_notified_at": true,
+    "method": "Playwright headless Chromium against http://localhost:8501, fixture-seeded PostgreSQL"
+  },
+  "sentiment_eval": {
+    "status": "PENDING USER INPUT",
+    "note": "Requires labeled CSV (300-500 rows) and Colab T4 ONNX export; see eval/sentiment_report.md"
+  },
+  "spike_eval": {
+    "status": "PENDING USER INPUT",
+    "note": "Retrospective validation needs 3-5 historical Indonesian news events; see eval/spike_eval.md"
+  }
+}
