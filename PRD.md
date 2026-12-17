@@ -91,7 +91,7 @@ Cleaning + Dedup ──► PostgreSQL
                         │
                         ├─► NLP worker: NER, sentiment, embeddings
                         ├─► Topic job (BERTopic, daily)
-                        ├─► Spike detector ──► Notifier (Telegram/email)
+                        ├─► Spike detector ──► PostgreSQL `alerts` ──► In-app Alert Center
                         ▼
                  Streamlit dashboard
 ```
@@ -178,7 +178,7 @@ Fine-tuning may be done on Colab; keep training scripts in `eval/` or `nlp/train
 
 **FR-3.3 Retrospective validation.** Evaluate the detector against a short list of known past events (owner provides) and report whether/when it fired. Document false positives.
 
-**FR-3.4 Alerts.** On spike, write an `alerts` record (what, when, magnitude, top articles) and notify via Telegram bot (primary) and/or email. Avoid duplicate alerts for the same ongoing spike.
+**FR-3.4 Alerts.** On spike, write an `alerts` record (what, when, magnitude, top articles) in PostgreSQL and surface it in the dashboard In-app Alert Center (unread badge, `st.toast`, and Acknowledge button). Avoid duplicate alerts for the same ongoing spike.
 
 **FR-3.5 Scheduler.** Run crawl, NLP, topic, and spike jobs on configurable schedules, with logs.
 
@@ -286,7 +286,7 @@ isu-radar/
 - [ ] Daily BERTopic job produces labeled topics.
 - [ ] Spike detector implemented with configurable parameters and unit tests.
 - [ ] Retrospective validation documented.
-- [ ] Telegram alert delivered for a test spike; no duplicate alerts.
+- [ ] Spike alert written to PostgreSQL and surfaced in In-app Alert Center; no duplicate alerts.
 - [ ] Scheduler runs all jobs end-to-end.
 
 ### Phase 4: Product
@@ -328,8 +328,8 @@ No number may appear in the README or CV unless it comes from an actual measurem
 ## 13. Open questions (ask the owner before assuming)
 
 1. Which 3 portals first? (Check robots.txt/ToS and RSS availability for each.)
-2. Hosting target for the live demo (VPS, Streamlit Community Cloud, other)?
-3. Alert channel preference: Telegram only, or also email?
+2. Hosting target: full localhost (`http://localhost:8501`) with direct PostgreSQL (no cloud/SQLite snapshot).
+3. Alert channel: In-app Alert Center (badge + `st.toast` + Acknowledge button, no Telegram bot).
 4. Hours per week available (affects scope of Phase 2 labeling and stretch goals)?
 5. Hardware available locally (GPU or CPU only)?
 6. Preferred embedding model if multiple candidates perform similarly?

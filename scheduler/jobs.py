@@ -94,6 +94,7 @@ def topics_job(session_factory: sessionmaker[Session] | None = None) -> int:
         return 0
 
     from datetime import date
+
     from nlp.topics import run_topics
 
     with session_factory() as db_session:

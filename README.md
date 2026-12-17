@@ -7,7 +7,7 @@ Indonesian news media-monitoring pipeline: crawls news sources, extracts embeddi
 - **spiders/**: Scrapling-based news crawlers
 - **pipeline/**: Crawl orchestration, SQLAlchemy models, DB persistence
 - **nlp/**: ONNX-based embeddings, sentiment, and HDBSCAN/UMAP clustering (no PyTorch/sentence-transformers)
-- **alerts/**: Telegram alert dispatcher
+- **alerts/**: Spike detection into PostgreSQL `alerts` table (surfaced via In-app Alert Center)
 - **dashboard/**: Streamlit Newsroom Radar UI
 - **db**: PostgreSQL 16 with `pgvector` (`mem_limit: 220m`, `shared_buffers=64MB`, `work_mem=2MB`, `max_connections=15`)
 

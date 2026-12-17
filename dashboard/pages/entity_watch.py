@@ -1,14 +1,114 @@
-"""Entity Watch page."""
+"""Entity Watch page for tracking people, organizations, and co-mentions."""
 
 from __future__ import annotations
 
+import html
+
+import pandas as pd
 import streamlit as st
 
-from dashboard.charts import entity_bar_chart
-from dashboard.db import get_dashboard_engine, load_entities
+from dashboard.charts import daily_volume_chart, entity_bar_chart, sentiment_chart
+from dashboard.db import get_dashboard_engine, load_entities, load_entity_detail
+from dashboard.theme import (
+    empty_state,
+    get_active_filters,
+    page_header,
+    render_article_card,
+)
 
-st.title("Entity Watch")
+page_header(
+    "NAMED ENTITIES // WATCHLIST",
+    "Entity Watch",
+    "Track mention velocity, sentiment posture, and co-occurring entities.",
+)
+
+start_date, end_date, sources = get_active_filters()
 engine = get_dashboard_engine()
-df = load_entities(engine)
-st.plotly_chart(entity_bar_chart(df), use_container_width=True)
-st.dataframe(df, use_container_width=True)
+
+col_type, col_search = st.columns([1.0, 2.2])
+entity_type = col_type.selectbox("Entity type", ["All", "PER", "ORG", "LOC", "MISC"])
+search_term = col_search.text_input("Filter entity name", placeholder="e.g. Pertamina, Prabowo")
+
+entities = load_entities(
+    engine,
+    start_date=start_date,
+    end_date=end_date,
+    sources=sources,
+    entity_type=entity_type,
+    search=search_term,
+)
+if not entities:
+    empty_state(
+        "No entities found",
+        "No named entities match the active type, search, or portal filters.",
+    )
+    st.stop()
+
+st.subheader("Top Mentioned Entities")
+st.plotly_chart(entity_bar_chart(entities), width="stretch")
+
+ent_options = {
+    e["id"]: f"{e['canonical_name']} [{e['type']}] — {e['mentions']} mentions"
+    for e in entities
+}
+selected_eid = st.selectbox(
+    "Inspect entity",
+    options=list(ent_options.keys()),
+    format_func=lambda eid: ent_options[eid],
+)
+
+detail = load_entity_detail(
+    engine,
+    int(selected_eid),
+    start_date=start_date,
+    end_date=end_date,
+    sources=sources,
+)
+ent = detail.get("entity")
+if not ent:
+    empty_state("Entity unavailable", "Selected entity could not be loaded.")
+    st.stop()
+
+st.markdown(
+    f"<div class='cr-card'>"
+    f"<div class='cr-eyebrow'>ENTITY DOSSIER · {html.escape(str(ent['type']))}</div>"
+    f"<div style='font-size:1.35rem;font-weight:300;color:#f2faff;"
+    f"letter-spacing:-0.02em;'>{html.escape(str(ent['canonical_name']))}</div>"
+    f"</div>",
+    unsafe_allow_html=True,
+)
+
+col_tl, col_sent = st.columns([1.45, 1.0])
+with col_tl:
+    st.subheader("Mention Timeline")
+    timeline = detail.get("timeline") or []
+    if timeline:
+        st.plotly_chart(
+            daily_volume_chart(timeline, y_col="mentions"),
+            width="stretch",
+        )
+    else:
+        empty_state("No timeline data", "No dated mentions match active filters.")
+
+with col_sent:
+    st.subheader("Sentiment Posture")
+    sent = detail.get("sentiment") or []
+    if sent:
+        st.plotly_chart(sentiment_chart(sent), width="stretch")
+    else:
+        empty_state("No sentiment data", "No sentiment-scored articles for this entity.")
+
+st.subheader("Co-mentioned Entities")
+co_mentions = detail.get("co_mentions") or []
+if co_mentions:
+    st.dataframe(pd.DataFrame(co_mentions), width="stretch", hide_index=True)
+else:
+    empty_state("No co-mentions", "No co-occurring entities in the filtered window.")
+
+st.subheader("Recent Coverage")
+articles = detail.get("articles") or []
+if articles:
+    for art in articles:
+        render_article_card(art)
+else:
+    empty_state("No coverage", "No articles match the active filters.")

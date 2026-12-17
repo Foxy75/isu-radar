@@ -1,13 +1,14 @@
-"""Offline tests for spike detection, Telegram notifications, and scheduler."""
+"""Offline tests for spike detection, alerts CLI, and scheduler."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 from apscheduler.schedulers.background import BackgroundScheduler
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 import alerts.run as alerts_run
@@ -18,9 +19,7 @@ from alerts.detector import (
     is_spike,
     retrospective_evaluate,
 )
-from alerts.notifier import format_alert_message, notify_pending_alerts
 from pipeline.models import (
-    Alert,
     Article,
     ArticleEntity,
     ArticleTopic,
@@ -124,9 +123,9 @@ def test_detect_spikes_topics_entities_and_cooldown() -> None:
         assert {a.subject_type for a in alerts} == {"topic", "entity"}
         for alert in alerts:
             assert alert.notified_at is None
-            msg = format_alert_message(alert)
-            assert "Lonjakan Inflasi Hari Ini" in msg
-            assert "FULL_BODY_MUST_NOT_LEAK" not in msg
+            serialized = json.dumps(alert.details_json or {})
+            assert "Lonjakan Inflasi Hari Ini" in serialized
+            assert "FULL_BODY_MUST_NOT_LEAK" not in serialized
 
         # Re-running within cooldown window must not create duplicate alerts.
         dup_alerts = detect_spikes(
@@ -147,7 +146,7 @@ def test_detect_spikes_topics_entities_and_cooldown() -> None:
         assert len(later_alerts) == 2
 
 
-def test_retrospective_evaluate_and_notifier() -> None:
+def test_retrospective_evaluate() -> None:
     start = date(2026, 11, 1)
     series = {
         ("entity", "BMKG"): {
@@ -163,45 +162,6 @@ def test_retrospective_evaluate_and_notifier() -> None:
     assert report["recall"] == 1.0
     assert report["false_positives"] == 0
 
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    SessionLocal: sessionmaker[Session] = sessionmaker(bind=engine, expire_on_commit=False)
-    with SessionLocal() as db:
-        db.add(
-            Alert(
-                kind="spike",
-                subject_type="entity",
-                subject_id=1,
-                detected_at=datetime(2026, 12, 15, 12, 0, tzinfo=UTC),
-                magnitude=8.0,
-                baseline=1.0,
-                details_json={
-                    "name": "BMKG",
-                    "date": "2026-12-15",
-                    "top_articles": [{"id": 1, "title": "Gempa", "url": "https://x.id/1"}],
-                },
-                notified_at=None,
-            )
-        )
-        db.commit()
-
-        def failing_sender(_msg: str) -> None:
-            raise RuntimeError("network down")
-
-        assert notify_pending_alerts(db, sender=failing_sender) == 0
-        row = db.scalar(select(Alert))
-        assert row is not None and row.notified_at is None
-
-        sent_msgs: list[str] = []
-        assert notify_pending_alerts(db, sender=sent_msgs.append) == 1
-        assert len(sent_msgs) == 1
-        assert "BMKG" in sent_msgs[0]
-        db.refresh(row)
-        assert row.notified_at is not None
-
-        # Second pass sends nothing.
-        assert notify_pending_alerts(db, sender=sent_msgs.append) == 0
-
 
 def test_alerts_cli_and_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
     engine = create_engine("sqlite:///:memory:")
@@ -211,7 +171,7 @@ def test_alerts_cli_and_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(alerts_run, "get_engine", lambda: engine)
     monkeypatch.setattr(alerts_run, "get_session_factory", lambda _e: SessionLocal)
     assert alerts_run.main(["--date", "2026-12-15", "--dry-run"]) == 0
-    assert alerts_run.main(["--date", "2026-12-15", "--notify"]) == 0
+    assert alerts_run.main(["--date", "2026-12-15"]) == 0
 
     scheduler = jobs_mod.build_scheduler(
         session_factory=SessionLocal,
@@ -224,16 +184,10 @@ def test_alerts_cli_and_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(jobs_mod, "crawl_job", lambda **_: called.append("crawl"))
     monkeypatch.setattr(jobs_mod, "nlp_job", lambda: called.append("nlp"))
     monkeypatch.setattr(jobs_mod, "topics_job", lambda **_: called.append("topics"))
-    monkeypatch.setattr(
-        jobs_mod,
-        "alerts_job",
-        lambda **kw: called.append(f"alerts:{kw.get('notify')}"),
-    )
-    monkeypatch.setattr(jobs_mod, "get_engine", lambda: engine)
-    monkeypatch.setattr(jobs_mod, "get_session_factory", lambda _e: SessionLocal)
+    monkeypatch.setattr(jobs_mod, "alerts_job", lambda **_: called.append("alerts"))
 
-    assert jobs_mod.main(["--once", "--no-notify"]) == 0
-    assert called == ["crawl", "nlp", "topics", "alerts:False"]
+    assert jobs_mod.main(["--once"]) == 0
+    assert called == ["crawl", "nlp", "topics", "alerts"]
 
     def _fake_topic_summary(_db: Any) -> int:
         return 0
