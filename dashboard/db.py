@@ -646,3 +646,64 @@ def search_articles(
         LIMIT :limit
     """
     return _execute_rows(engine, sql, params, expanding)
+
+
+def load_recent_articles(
+    engine: Engine,
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    sources: Sequence[str] | None = None,
+    sentiment: str | None = None,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """Return latest indexed articles (used when the search box is empty)."""
+    clauses, params, expanding = _article_filters(
+        start_date=start_date, end_date=end_date, sources=sources
+    )
+    params["limit"] = limit
+    if sentiment and sentiment != "All":
+        clauses.append("st.label = :sentiment")
+        params["sentiment"] = sentiment
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = f"""
+        SELECT a.id, a.title, a.url, a.published_at, s.name AS portal,
+               a.body, st.label AS sentiment_label
+        FROM articles a
+        JOIN sources s ON s.id = a.source_id
+        LEFT JOIN article_sentiment st ON st.article_id = a.id
+        {where_sql}
+        ORDER BY a.published_at DESC
+        LIMIT :limit
+    """
+    rows = _execute_rows(engine, sql, params, expanding)
+    for row in rows:
+        row["snippet"] = _snippet(row.pop("body", None))
+    return rows
+
+
+def load_article_detail(engine: Engine, article_id: int) -> dict[str, Any] | None:
+    """Return article snippet metadata and entities for a detail expander."""
+    sql = """
+        SELECT a.id, a.title, a.url, a.canonical_url, a.author, a.published_at,
+               a.body, s.name AS portal, st.label AS sentiment_label,
+               st.score AS sentiment_score
+        FROM articles a
+        JOIN sources s ON s.id = a.source_id
+        LEFT JOIN article_sentiment st ON st.article_id = a.id
+        WHERE a.id = :article_id
+    """
+    rows = _execute_rows(engine, sql, {"article_id": article_id})
+    if not rows:
+        return None
+    detail = rows[0]
+    detail["snippet"] = _snippet(detail.pop("body", None))
+    entity_sql = """
+        SELECT e.canonical_name, e.type, ae.mention_text, ae.count
+        FROM article_entities ae
+        JOIN entities e ON e.id = ae.entity_id
+        WHERE ae.article_id = :article_id
+        ORDER BY ae.count DESC, e.canonical_name ASC
+    """
+    detail["entities"] = _execute_rows(engine, entity_sql, {"article_id": article_id})
+    return detail

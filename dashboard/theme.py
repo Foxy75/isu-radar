@@ -299,6 +299,35 @@ button[kind="secondary"]:hover {{
     margin-right: 0.45rem;
 }}
 
+.cr-dot-ok {{ background: #2fd27d; }}
+.cr-dot-warn {{ background: #f4c95d; }}
+.cr-dot-bad {{ background: #ff5d6c; }}
+
+.cr-pill-ok {{ border-color: #2b7a52; color: #7ff0b5; }}
+.cr-pill-warn {{ border-color: #8a6d2f; color: #ffd98a; }}
+.cr-pill-bad {{ border-color: #8a3540; color: #ff8a95; }}
+
+.cr-check-row {{
+    background: var(--cr-navy);
+    border: 1px solid var(--cr-hairline-soft);
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.65rem;
+}}
+
+.cr-log {{
+    background: var(--cr-canvas-alt);
+    border: 1px solid var(--cr-hairline-soft);
+    border-radius: 12px;
+    padding: 0.75rem;
+    font-family: var(--cr-font-mono);
+    font-size: 0.75rem;
+    color: var(--cr-muted);
+    white-space: pre-wrap;
+    max-height: 24rem;
+    overflow-y: auto;
+}}
+
 .cr-link {{
     color: var(--cr-sky) !important;
     text-decoration: none;
@@ -386,6 +415,16 @@ def empty_state(title: str, detail: str) -> None:
         f"<div class='cr-empty-detail'>{html.escape(detail)}</div>"
         f"</div>",
         unsafe_allow_html=True,
+    )
+
+
+def status_pill(label: str, status: str, detail: str = "") -> str:
+    """Return an HTML pill with green/yellow/red dot for a probe status."""
+    css = status if status in {"ok", "warn", "bad"} else "warn"
+    title = html.escape(detail, quote=True)
+    return (
+        f"<span class='cr-pill cr-pill-{css}' title='{title}'>"
+        f"<span class='cr-dot cr-dot-{css}'></span>{html.escape(label)}</span>"
     )
 
 

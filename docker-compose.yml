@@ -37,6 +37,11 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-isu_radar}:${POSTGRES_PASSWORD:-isu_radar}@db:5432/${POSTGRES_DB:-isu_radar}
+      CRAWL_INTERVAL_MINUTES: ${CRAWL_INTERVAL_MINUTES:-60}
+      NLP_INTERVAL_MINUTES: ${NLP_INTERVAL_MINUTES:-60}
+      TOPICS_CRON_HOUR: ${TOPICS_CRON_HOUR:-2}
+      TOPICS_CRON_MINUTE: ${TOPICS_CRON_MINUTE:-0}
+      ALERTS_INTERVAL_MINUTES: ${ALERTS_INTERVAL_MINUTES:-60}
 
   dashboard:
     build:

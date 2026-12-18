@@ -161,3 +161,61 @@ def run_all_portals(
             logger.exception("Portal crawl failed: %s", config.name)
             outcomes[config.name] = error
     return outcomes
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entrypoint for ``python -m pipeline.crawl``."""
+    import argparse
+
+    from pipeline.db import get_engine, get_session_factory
+    from spiders.config import load_all_configs
+
+    parser = argparse.ArgumentParser(description="Run IsuRadar portal crawls.")
+    parser.add_argument(
+        "--portal",
+        action="append",
+        dest="portals",
+        help="Portal name to crawl (repeatable). Default: all active portals.",
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+    configs = load_all_configs(active_only=args.portals is None)
+    if args.portals:
+        known = {config.name for config in load_all_configs()}
+        unknown = sorted(set(args.portals) - known)
+        if unknown:
+            print(f"Unknown portal(s): {', '.join(unknown)}")
+            return 2
+        wanted = set(args.portals)
+        configs = [config for config in load_all_configs() if config.name in wanted]
+
+    if not configs:
+        print("No portals selected.")
+        return 0
+
+    engine = get_engine()
+    try:
+        session_factory = get_session_factory(engine)
+        outcomes = run_all_portals(configs, session_factory)
+    finally:
+        engine.dispose()
+
+    failed = False
+    for name, outcome in outcomes.items():
+        if isinstance(outcome, Exception):
+            failed = True
+            print(f"{name}: FAILED - {outcome}")
+            continue
+        print(
+            f"{name}: found={outcome.items_found} new={outcome.items_new} "
+            f"pages_ok={outcome.pages_ok} pages_failed={outcome.pages_failed}"
+        )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
