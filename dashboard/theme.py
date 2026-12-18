@@ -375,6 +375,24 @@ button[kind="secondary"]:hover {{
     color: var(--cr-muted);
     font-size: 0.88rem;
 }}
+
+.cr-banner {{
+    background: rgba(0, 109, 221, 0.12);
+    border: 1px solid rgba(153, 211, 255, 0.32);
+    border-radius: 12px;
+    padding: 0.65rem 0.95rem;
+    margin-bottom: 0.85rem;
+    color: var(--cr-ice);
+    font-size: 0.86rem;
+    line-height: 1.45;
+}}
+
+mark.cr-hl {{
+    background: #ffe066;
+    color: #0b1220;
+    padding: 0 0.15em;
+    border-radius: 3px;
+}}
 </style>
 """
 
@@ -405,6 +423,29 @@ def page_header(eyebrow: str, title: str, subtitle: str = "") -> None:
         f"{sub_html}",
         unsafe_allow_html=True,
     )
+
+
+def page_banner(page_key: str, text: str) -> None:
+    """Render a dismissible info banner; dismissal resets on browser refresh."""
+    dismissed: list[str] = st.session_state.setdefault("dismissed_banners", [])
+    if page_key in dismissed:
+        return
+    col_text, col_close = st.columns([24, 1], vertical_alignment="center")
+    with col_text:
+        st.markdown(
+            f"<div class='cr-banner'>{html.escape(text)}</div>",
+            unsafe_allow_html=True,
+        )
+    with col_close:
+        if st.button(
+            "✕",
+            key=f"banner_close_{page_key}",
+            help="Tutup pengumuman",
+            use_container_width=True,
+        ):
+            dismissed.append(page_key)
+            st.session_state["dismissed_banners"] = dismissed
+            st.rerun()
 
 
 def empty_state(title: str, detail: str) -> None:

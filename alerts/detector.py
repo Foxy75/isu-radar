@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -23,6 +24,37 @@ class SpikeConfig:
     cooldown_hours: int = 24
     method: str = "zscore"
     ewma_alpha: float = 0.3
+
+    @classmethod
+    def from_env(cls) -> SpikeConfig:
+        """Build config from ALERT_* env vars, falling back to defaults."""
+        defaults = cls()
+
+        def _int(key: str, fallback: int) -> int:
+            raw = os.getenv(key)
+            try:
+                return int(str(raw).strip()) if raw not in (None, "") else fallback
+            except ValueError:
+                return fallback
+
+        def _float(key: str, fallback: float) -> float:
+            raw = os.getenv(key)
+            try:
+                return float(str(raw).strip()) if raw not in (None, "") else fallback
+            except ValueError:
+                return fallback
+
+        method = (os.getenv("ALERT_METHOD") or defaults.method).strip().lower()
+        if method not in {"zscore", "ewma"}:
+            method = defaults.method
+        return cls(
+            lookback_days=_int("ALERT_LOOKBACK_DAYS", defaults.lookback_days),
+            k_std=_float("ALERT_K_STD", defaults.k_std),
+            min_count=_int("ALERT_MIN_COUNT", defaults.min_count),
+            cooldown_hours=_int("ALERT_COOLDOWN_HOURS", defaults.cooldown_hours),
+            method=method,
+            ewma_alpha=_float("ALERT_EWMA_ALPHA", defaults.ewma_alpha),
+        )
 
 
 def is_spike(
@@ -70,7 +102,7 @@ def detect_spikes(
     config: SpikeConfig | None = None,
 ) -> list[Alert]:
     """Detect topic and entity volume spikes for target_date."""
-    cfg = config or SpikeConfig()
+    cfg = config or SpikeConfig.from_env()
     now = as_of or datetime.now(UTC)
     created: list[Alert] = []
     hist_dates = [target_date - timedelta(days=i) for i in range(1, cfg.lookback_days + 1)]

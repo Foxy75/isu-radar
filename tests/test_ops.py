@@ -46,6 +46,35 @@ def test_env_read_validate_and_save(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="single line"):
         ops.save_env({"POSTGRES_PASSWORD": "a\nb"}, path=env_path)
 
+    ops.save_env(
+        {
+            "ALERT_K_STD": "2.5",
+            "ALERT_METHOD": "ewma",
+            "WE_WHOLE_WORD": "TRUE",
+            "SENTIMENT_BACKEND": "tfidf",
+        },
+        path=env_path,
+    )
+    assert ops.read_env(env_path)["ALERT_K_STD"] == "2.5"
+    assert ops.read_env(env_path)["WE_WHOLE_WORD"] == "true"
+    assert ops.read_env(env_path)["ALERT_METHOD"] == "ewma"
+    with pytest.raises(ValueError, match="between"):
+        ops.save_env({"ALERT_EWMA_ALPHA": "1.5"}, path=env_path)
+    with pytest.raises(ValueError, match="one of"):
+        ops.save_env({"ALERT_METHOD": "median"}, path=env_path)
+    with pytest.raises(ValueError, match="true or false"):
+        ops.save_env({"WE_WHOLE_WORD": "maybe"}, path=env_path)
+
+
+def test_all_settings_editable_and_env_example_in_sync() -> None:
+    example_keys = set(ops.read_env(ops.ENV_EXAMPLE_PATH).keys())
+    assert set(ops.EDITABLE_ENV_KEYS) <= example_keys
+    assert set(ops.ENV_DEFAULTS) == set(ops.EDITABLE_ENV_KEYS)
+    groups_keys = {k for _title, keys in ops.SETTING_GROUPS for k in keys}
+    assert groups_keys == set(ops.EDITABLE_ENV_KEYS)
+    for key in ops.EDITABLE_ENV_KEYS:
+        assert ops.validate_env_value(key, ops.ENV_DEFAULTS[key]) is not None
+
 
 def test_probe_env_and_ensure_env_file(tmp_path: Path) -> None:
     missing = tmp_path / ".env"

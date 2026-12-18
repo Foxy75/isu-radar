@@ -27,7 +27,18 @@ from pipeline.models import Article, ArticleSentiment
 DEFAULT_LABELS: tuple[str, ...] = ("negative", "neutral", "positive")
 DEFAULT_ID2LABEL: dict[int, str] = {0: "negative", 1: "neutral", 2: "positive"}
 DEFAULT_ONNX_REPO = os.getenv("SENTIMENT_ONNX_REPO", "")
+DEFAULT_BATCH_SIZE = 32
 MAX_TOKENS = 512
+
+
+def _env_int(key: str, default: int) -> int:
+    raw = os.getenv(key)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return int(str(raw).strip())
+    except ValueError:
+        return default
 
 
 def _softmax(logits: np.ndarray) -> np.ndarray:
@@ -56,8 +67,10 @@ class OnnxSentimentClassifier:
         max_length: int = MAX_TOKENS,
     ) -> None:
         self.max_length = min(max_length, MAX_TOKENS)
-        self.hf_repo = hf_repo if hf_repo is not None else DEFAULT_ONNX_REPO
-        self.model_dir = Path(model_dir) if model_dir else None
+        runtime_repo = os.getenv("SENTIMENT_ONNX_REPO") or DEFAULT_ONNX_REPO
+        self.hf_repo = hf_repo if hf_repo is not None else runtime_repo
+        local_dir = model_dir or os.getenv("SENTIMENT_MODEL_DIR")
+        self.model_dir = Path(local_dir) if local_dir else None
         self.model_name = model_name or self.hf_repo or (str(self.model_dir) if self.model_dir else "onnx-sentiment")
 
         if session is not None and tokenizer is not None:
@@ -180,9 +193,11 @@ def run_sentiment(
     classifier: OnnxSentimentClassifier | TfidfSentimentClassifier,
     model_version: str = "v1",
     limit: int | None = None,
-    batch_size: int = 32,
+    batch_size: int | None = None,
 ) -> int:
     """Score articles lacking ArticleSentiment rows and persist results."""
+    if batch_size is None:
+        batch_size = _env_int("SENTIMENT_BATCH_SIZE", DEFAULT_BATCH_SIZE)
     stmt = (
         select(Article)
         .outerjoin(ArticleSentiment, ArticleSentiment.article_id == Article.id)
@@ -223,26 +238,35 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--hf-repo", type=str, default=None, help="Hugging Face repo with ONNX model")
     parser.add_argument("--model-dir", type=str, default=None, help="Local directory with ONNX or TF-IDF model")
     parser.add_argument("--model-version", type=str, default="v1", help="Model version tag")
-    parser.add_argument("--backend", choices=["onnx", "tfidf"], default="onnx", help="Classifier backend")
+    parser.add_argument("--backend", choices=["onnx", "tfidf"], default=None, help="Classifier backend (env SENTIMENT_BACKEND)")
+    parser.add_argument("--batch-size", type=int, default=None, help="Articles per batch (env SENTIMENT_BATCH_SIZE)")
     return parser
 
 
 def main(argv: Iterable[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
-    if args.backend == "onnx":
+    backend = args.backend or (os.getenv("SENTIMENT_BACKEND") or "onnx").strip().lower()
+    if backend == "onnx":
         classifier: OnnxSentimentClassifier | TfidfSentimentClassifier = OnnxSentimentClassifier(
             model_dir=args.model_dir,
             hf_repo=args.hf_repo,
         )
     else:
-        if not args.model_dir:
+        local_dir = args.model_dir or os.getenv("SENTIMENT_MODEL_DIR")
+        if not local_dir:
             raise ValueError("--model-dir is required for tfidf backend (path to .pkl).")
-        classifier = TfidfSentimentClassifier.load(args.model_dir)
+        classifier = TfidfSentimentClassifier.load(local_dir)
 
     engine = get_engine()
     session_factory = get_session_factory(engine)
     with session_factory() as session:
-        count = run_sentiment(session, classifier, model_version=args.model_version, limit=args.limit)
+        count = run_sentiment(
+            session,
+            classifier,
+            model_version=args.model_version,
+            limit=args.limit,
+            batch_size=args.batch_size,
+        )
     print(f"Scored {count} articles")
     return 0
 

@@ -15,27 +15,39 @@ from dashboard.theme import (
     empty_state,
     format_dt,
     get_active_filters,
+    page_banner,
     page_header,
     render_article_card,
 )
 
 page_header(
-    "ARCHIVE INDEX // POSTGRESQL TSVECTOR",
-    "Search",
-    "Full-text search across article headlines and snippets with source attribution.",
+    "INDEKS ARSIP // POSTGRESQL TSVECTOR",
+    "Cari Artikel",
+    "Pencarian full-text pada judul dan isi artikel lengkap dengan sumber portal.",
+)
+page_banner(
+    "search",
+    "Cari Artikel mencari kata di seluruh judul dan isi artikel memakai indeks "
+    "full-text PostgreSQL.",
 )
 
 start_date, end_date, sources = get_active_filters()
 
 col_q, col_sent = st.columns([3.0, 1.0])
 query = col_q.text_input(
-    "Search query",
-    placeholder="Enter keywords (e.g. subsidi energi, inflasi pangan)...",
+    "Kata kunci pencarian",
+    placeholder="Masukkan kata kunci (mis. subsidi energi, inflasi pangan)...",
 )
 sentiment = col_sent.selectbox(
-    "Sentiment",
+    "Sentimen",
     ["All", "positive", "neutral", "negative"],
     index=0,
+    format_func=lambda s: {
+        "All": "Semua",
+        "positive": "Positif",
+        "neutral": "Netral",
+        "negative": "Negatif",
+    }[s],
 )
 
 engine = get_dashboard_engine()
@@ -49,7 +61,7 @@ try:
             sources=sources,
             sentiment=sentiment,
         )
-        heading = f"{len(results)} MATCHING RESULT(S)"
+        heading = f"{len(results)} HASIL COCOK"
     else:
         results = load_recent_articles(
             engine,
@@ -59,7 +71,7 @@ try:
             sentiment=sentiment,
             limit=20,
         )
-        heading = f"LATEST {len(results)} ARTICLE(S)"
+        heading = f"{len(results)} ARTIKEL TERBARU"
 except DBAPIError as error:
     empty_state(
         "Database unavailable",
@@ -95,7 +107,7 @@ for art in results:
     detail = load_article_detail(engine, int(art["id"]))
     if detail is None:
         continue
-    with st.expander("Article detail"):
+    with st.expander("Detail artikel"):
         st.markdown(f"**{detail.get('title') or 'Untitled'}**")
         meta = [
             str(detail.get("portal") or "unknown"),

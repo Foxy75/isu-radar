@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -25,21 +26,118 @@ PORTAL_DIR = ROOT / "spiders" / "configs"
 
 ProbeStatus = Literal["ok", "warn", "bad"]
 
-EDITABLE_ENV_KEYS: tuple[str, ...] = (
-    "POSTGRES_USER",
-    "POSTGRES_PASSWORD",
-    "POSTGRES_DB",
-    "POSTGRES_HOST",
-    "POSTGRES_PORT",
-    "DATABASE_URL",
-    "CRAWL_INTERVAL_MINUTES",
-    "NLP_INTERVAL_MINUTES",
-    "TOPICS_CRON_HOUR",
-    "TOPICS_CRON_MINUTE",
-    "ALERTS_INTERVAL_MINUTES",
-    "EMBED_MODEL_DIR",
-    "EMBED_ONNX_REPO",
+SETTING_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Database",
+        (
+            "POSTGRES_USER",
+            "POSTGRES_PASSWORD",
+            "POSTGRES_DB",
+            "POSTGRES_HOST",
+            "POSTGRES_PORT",
+            "DATABASE_URL",
+        ),
+    ),
+    (
+        "Jadwal",
+        (
+            "CRAWL_INTERVAL_MINUTES",
+            "NLP_INTERVAL_MINUTES",
+            "TOPICS_CRON_HOUR",
+            "TOPICS_CRON_MINUTE",
+            "ALERTS_INTERVAL_MINUTES",
+        ),
+    ),
+    (
+        "Model NLP",
+        (
+            "EMBED_MODEL_DIR",
+            "EMBED_ONNX_REPO",
+            "EMBED_BATCH_SIZE",
+            "NER_ONNX_REPO",
+            "NER_MODEL_DIR",
+            "SENTIMENT_ONNX_REPO",
+            "SENTIMENT_MODEL_DIR",
+            "SENTIMENT_BATCH_SIZE",
+            "SENTIMENT_BACKEND",
+        ),
+    ),
+    (
+        "Topik",
+        (
+            "TOPICS_WINDOW_DAYS",
+            "TOPICS_MIN_CLUSTER_SIZE",
+            "TOPICS_N_COMPONENTS",
+            "TOPICS_TOP_N_WORDS",
+        ),
+    ),
+    (
+        "Lonjakan Isu",
+        (
+            "ALERT_LOOKBACK_DAYS",
+            "ALERT_K_STD",
+            "ALERT_MIN_COUNT",
+            "ALERT_COOLDOWN_HOURS",
+            "ALERT_METHOD",
+            "ALERT_EWMA_ALPHA",
+        ),
+    ),
+    (
+        "Word Explorer",
+        (
+            "WE_MIN_ARTICLES",
+            "WE_MIN_WORD_LEN",
+            "WE_TOP_WORDS_LIMIT",
+            "WE_MAX_EXCERPTS",
+            "WE_CONTEXT_CHARS",
+            "WE_WHOLE_WORD",
+            "WE_SORT_BY",
+        ),
+    ),
 )
+EDITABLE_ENV_KEYS: tuple[str, ...] = tuple(
+    key for _group, keys in SETTING_GROUPS for key in keys
+)
+
+ENV_DEFAULTS: dict[str, str] = {
+    "POSTGRES_USER": "isu_radar",
+    "POSTGRES_PASSWORD": "change-me",
+    "POSTGRES_DB": "isu_radar",
+    "POSTGRES_HOST": "localhost",
+    "POSTGRES_PORT": "5432",
+    "DATABASE_URL": "postgresql+psycopg://isu_radar:change-me@localhost:5432/isu_radar",
+    "CRAWL_INTERVAL_MINUTES": "60",
+    "NLP_INTERVAL_MINUTES": "60",
+    "TOPICS_CRON_HOUR": "2",
+    "TOPICS_CRON_MINUTE": "0",
+    "ALERTS_INTERVAL_MINUTES": "60",
+    "EMBED_MODEL_DIR": "",
+    "EMBED_ONNX_REPO": "",
+    "EMBED_BATCH_SIZE": "16",
+    "NER_ONNX_REPO": "",
+    "NER_MODEL_DIR": "",
+    "SENTIMENT_ONNX_REPO": "",
+    "SENTIMENT_MODEL_DIR": "",
+    "SENTIMENT_BATCH_SIZE": "32",
+    "SENTIMENT_BACKEND": "onnx",
+    "TOPICS_WINDOW_DAYS": "7",
+    "TOPICS_MIN_CLUSTER_SIZE": "5",
+    "TOPICS_N_COMPONENTS": "5",
+    "TOPICS_TOP_N_WORDS": "5",
+    "ALERT_LOOKBACK_DAYS": "14",
+    "ALERT_K_STD": "2.0",
+    "ALERT_MIN_COUNT": "5",
+    "ALERT_COOLDOWN_HOURS": "24",
+    "ALERT_METHOD": "zscore",
+    "ALERT_EWMA_ALPHA": "0.3",
+    "WE_MIN_ARTICLES": "2",
+    "WE_MIN_WORD_LEN": "4",
+    "WE_TOP_WORDS_LIMIT": "30",
+    "WE_MAX_EXCERPTS": "3",
+    "WE_CONTEXT_CHARS": "120",
+    "WE_WHOLE_WORD": "false",
+    "WE_SORT_BY": "hits",
+}
 
 _REQUIRED_ENV = (
     "POSTGRES_USER",
@@ -56,6 +154,30 @@ _INT_BOUNDS: dict[str, tuple[int, int]] = {
     "TOPICS_CRON_HOUR": (0, 23),
     "TOPICS_CRON_MINUTE": (0, 59),
     "ALERTS_INTERVAL_MINUTES": (1, 1440),
+    "EMBED_BATCH_SIZE": (1, 256),
+    "SENTIMENT_BATCH_SIZE": (1, 256),
+    "TOPICS_WINDOW_DAYS": (1, 90),
+    "TOPICS_MIN_CLUSTER_SIZE": (2, 100),
+    "TOPICS_N_COMPONENTS": (1, 64),
+    "TOPICS_TOP_N_WORDS": (1, 50),
+    "ALERT_LOOKBACK_DAYS": (1, 90),
+    "ALERT_MIN_COUNT": (1, 100000),
+    "ALERT_COOLDOWN_HOURS": (0, 720),
+    "WE_MIN_ARTICLES": (1, 1000),
+    "WE_MIN_WORD_LEN": (2, 20),
+    "WE_TOP_WORDS_LIMIT": (1, 200),
+    "WE_MAX_EXCERPTS": (1, 20),
+    "WE_CONTEXT_CHARS": (10, 1000),
+}
+_FLOAT_BOUNDS: dict[str, tuple[float, float]] = {
+    "ALERT_K_STD": (0.0, 10.0),
+    "ALERT_EWMA_ALPHA": (0.01, 1.0),
+}
+_BOOL_KEYS = frozenset({"WE_WHOLE_WORD"})
+_ENUM_VALUES: dict[str, tuple[str, ...]] = {
+    "SENTIMENT_BACKEND": ("onnx", "tfidf"),
+    "ALERT_METHOD": ("zscore", "ewma"),
+    "WE_SORT_BY": ("hits", "recent"),
 }
 _PORTAL_NAME_RE = re.compile(r"^[a-z0-9_]+$")
 _WINDOWS = sys.platform == "win32"
@@ -88,6 +210,52 @@ def read_env(path: Path | None = None) -> dict[str, str]:
     return {k: v for k, v in dotenv_values(target).items() if v is not None}
 
 
+def env_default(key: str) -> str:
+    """Return the built-in default for a setting."""
+    return ENV_DEFAULTS[key]
+
+
+def int_bounds(key: str) -> tuple[int, int]:
+    return _INT_BOUNDS[key]
+
+
+def float_bounds(key: str) -> tuple[float, float]:
+    return _FLOAT_BOUNDS[key]
+
+
+def enum_options(key: str) -> tuple[str, ...]:
+    return _ENUM_VALUES[key]
+
+
+def setting_kind(key: str) -> str:
+    """Return widget kind for a setting: int, float, bool, enum, or text."""
+    if key in _INT_BOUNDS:
+        return "int"
+    if key in _FLOAT_BOUNDS:
+        return "float"
+    if key in _BOOL_KEYS:
+        return "bool"
+    if key in _ENUM_VALUES:
+        return "enum"
+    return "text"
+
+
+def effective_env(path: Path | None = None) -> dict[str, str]:
+    """Built-in defaults overlaid with values from .env."""
+    return {**ENV_DEFAULTS, **read_env(path)}
+
+
+def as_bool(value: str | None, default: bool = False) -> bool:
+    if value is None:
+        return default
+    lowered = str(value).strip().lower()
+    if lowered in {"true", "1", "yes", "on"}:
+        return True
+    if lowered in {"false", "0", "no", "off", ""}:
+        return False
+    return default
+
+
 def validate_env_value(key: str, value: str) -> str:
     """Validate one whitelisted setting and return the cleaned value."""
     if key not in EDITABLE_ENV_KEYS:
@@ -104,6 +272,25 @@ def validate_env_value(key: str, value: str) -> str:
         if not low <= number <= high:
             raise ValueError(f"{key} must be between {low} and {high}.")
         return str(number)
+    if key in _FLOAT_BOUNDS:
+        low_f, high_f = _FLOAT_BOUNDS[key]
+        try:
+            number_f = float(cleaned)
+        except ValueError as error:
+            raise ValueError(f"{key} must be a number.") from error
+        if not math.isfinite(number_f) or not low_f <= number_f <= high_f:
+            raise ValueError(f"{key} must be between {low_f} and {high_f}.")
+        return str(number_f)
+    if key in _BOOL_KEYS:
+        if cleaned.lower() not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+            raise ValueError(f"{key} must be true or false.")
+        return "true" if as_bool(cleaned) else "false"
+    if key in _ENUM_VALUES:
+        lowered = cleaned.lower()
+        if lowered not in _ENUM_VALUES[key]:
+            choices = ", ".join(_ENUM_VALUES[key])
+            raise ValueError(f"{key} must be one of: {choices}.")
+        return lowered
     if key == "DATABASE_URL":
         if not cleaned.startswith("postgresql+psycopg://"):
             raise ValueError(

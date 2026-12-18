@@ -5,10 +5,41 @@ from __future__ import annotations
 import streamlit as st
 
 from dashboard import ops
-from dashboard.theme import page_header, status_pill
+from dashboard.theme import page_banner, page_header, status_pill
 from dashboard.ui_ops import python_args, run_action, show_last_log
 
 _SERVICES = ["db", "pipeline", "dashboard"]
+
+_SETTING_HELP: dict[str, str] = {
+    "POSTGRES_PORT": "Port host yang dipetakan ke Postgres 5432.",
+    "DATABASE_URL": "Harus diawali postgresql+psycopg://user:pass@host:port/db.",
+    "EMBED_MODEL_DIR": "Folder lokal opsional berisi tokenizer.json + model ONNX.",
+    "EMBED_ONNX_REPO": "Repo mirror Hugging Face opsional untuk model embedding.",
+    "EMBED_BATCH_SIZE": "Jumlah teks per batch embedding ONNX.",
+    "NER_ONNX_REPO": "Repo Hugging Face untuk model NER (kosong = default).",
+    "NER_MODEL_DIR": "Folder lokal opsional berisi model NER ONNX.",
+    "SENTIMENT_ONNX_REPO": "Repo Hugging Face untuk model sentimen (kosong = tidak ada).",
+    "SENTIMENT_MODEL_DIR": "Folder lokal model sentimen ONNX atau file .pkl TF-IDF.",
+    "SENTIMENT_BACKEND": "onnx atau tfidf.",
+    "SENTIMENT_BATCH_SIZE": "Jumlah artikel per batch klasifikasi sentimen.",
+    "TOPICS_WINDOW_DAYS": "Jendela hari liputan untuk clustering topik.",
+    "TOPICS_MIN_CLUSTER_SIZE": "Ukuran cluster minimum HDBSCAN.",
+    "TOPICS_N_COMPONENTS": "Dimensi reduksi UMAP sebelum clustering.",
+    "TOPICS_TOP_N_WORDS": "Jumlah kata kunci per topik.",
+    "ALERT_LOOKBACK_DAYS": "Jumlah hari baseline deteksi lonjakan.",
+    "ALERT_K_STD": "Ambang kelipatan simpangan baku di atas baseline.",
+    "ALERT_MIN_COUNT": "Jumlah artikel minimum agar lonjakan dianggap sinyal.",
+    "ALERT_COOLDOWN_HOURS": "Jeda jam sebelum subjek yang sama bisa memicu lagi.",
+    "ALERT_METHOD": "zscore atau ewma.",
+    "ALERT_EWMA_ALPHA": "Bobot penghalusan EWMA (0.01–1.0).",
+    "WE_MIN_ARTICLES": "Minimal artikel yang memuat kata agar masuk daftar populer.",
+    "WE_MIN_WORD_LEN": "Panjang minimum kata untuk daftar kata populer.",
+    "WE_TOP_WORDS_LIMIT": "Maksimum kata populer yang ditampilkan.",
+    "WE_MAX_EXCERPTS": "Maksimum kutipan per artikel pada hasil Word Explorer.",
+    "WE_CONTEXT_CHARS": "Radius karakter konteks di sekitar kata yang dicari.",
+    "WE_WHOLE_WORD": "true = cocokkan kata utuh saja.",
+    "WE_SORT_BY": "hits (paling banyak kecocokan) atau recent (terbaru).",
+}
 
 
 def _flash(kind: str, message: str) -> None:
@@ -247,34 +278,93 @@ def _portal_section() -> None:
 
 
 def _settings_section() -> None:
-    env = ops.read_env()
+    env = ops.effective_env()
     st.caption(
-        "Only whitelisted settings are editable. Values are written to .env. "
-        "Restart start.bat (local dashboard DB connection) and/or the pipeline "
-        "container after saving."
+        "Semua pengaturan tersimpan ke .env dan dapat diubah dari web. "
+        "Mulai ulang start.bat (koneksi DB dashboard lokal) dan/atau container "
+        "pipeline setelah menyimpan."
     )
     with st.form("settings_form"):
         values: dict[str, str] = {}
-        cols = st.columns(2)
-        for index, key in enumerate(ops.EDITABLE_ENV_KEYS):
-            link_help = ""
-            if key == "POSTGRES_PORT":
-                link_help = "Host port mapped to Postgres 5432."
-            elif key == "DATABASE_URL":
-                link_help = "Must be postgresql+psycopg://user:pass@host:port/db"
-            elif key == "EMBED_MODEL_DIR":
-                link_help = "Optional local folder with tokenizer.json + ONNX model."
-            elif key == "EMBED_ONNX_REPO":
-                link_help = "Optional Hugging Face repo mirror for the ONNX model."
-            secret = key in {"POSTGRES_PASSWORD", "DATABASE_URL"}
-            values[key] = cols[index % 2].text_input(
-                key,
-                value=env.get(key, ""),
-                type="password" if secret else "default",
-                help=link_help or None,
-                key=f"setting_{key}",
-            )
-        saved = st.form_submit_button("Save settings")
+        for group_title, keys in ops.SETTING_GROUPS:
+            st.markdown(f"#### {group_title}")
+            cols = st.columns(2)
+            for index, key in enumerate(keys):
+                col = cols[index % 2]
+                raw = env.get(key, ops.env_default(key))
+                help_text = _SETTING_HELP.get(key)
+                kind = ops.setting_kind(key)
+                widget_key = f"setting_{key}"
+                if kind == "int":
+                    low, high = ops.int_bounds(key)
+                    try:
+                        current_int = int(raw)
+                    except ValueError:
+                        current_int = int(ops.env_default(key))
+                    values[key] = str(
+                        col.number_input(
+                            key,
+                            min_value=low,
+                            max_value=high,
+                            value=min(max(current_int, low), high),
+                            step=1,
+                            help=help_text,
+                            key=widget_key,
+                        )
+                    )
+                elif kind == "float":
+                    low_f, high_f = ops.float_bounds(key)
+                    try:
+                        current_f = float(raw)
+                    except ValueError:
+                        current_f = float(ops.env_default(key))
+                    values[key] = str(
+                        col.number_input(
+                            key,
+                            min_value=low_f,
+                            max_value=high_f,
+                            value=min(max(current_f, low_f), high_f),
+                            step=0.05,
+                            help=help_text,
+                            key=widget_key,
+                        )
+                    )
+                elif kind == "bool":
+                    values[key] = (
+                        "true"
+                        if col.checkbox(
+                            key,
+                            value=ops.as_bool(raw),
+                            help=help_text,
+                            key=widget_key,
+                        )
+                        else "false"
+                    )
+                elif kind == "enum":
+                    options = ops.enum_options(key)
+                    current = str(raw).strip().lower()
+                    idx = options.index(current) if current in options else 0
+                    values[key] = str(
+                        col.selectbox(
+                            key,
+                            options,
+                            index=idx,
+                            help=help_text,
+                            key=widget_key,
+                        )
+                    )
+                else:
+                    secret = key in {"POSTGRES_PASSWORD", "DATABASE_URL"}
+                    values[key] = str(
+                        col.text_input(
+                            key,
+                            value=raw,
+                            type="password" if secret else "default",
+                            help=help_text,
+                            key=widget_key,
+                        )
+                    )
+        saved = st.form_submit_button("Simpan pengaturan")
     if saved:
         try:
             ops.save_env(values)
@@ -283,8 +373,8 @@ def _settings_section() -> None:
         else:
             _flash(
                 "success",
-                "Settings saved to .env. Restart start.bat and/or the pipeline "
-                "container to apply.",
+                "Pengaturan disimpan ke .env. Mulai ulang start.bat dan/atau "
+                "container pipeline untuk menerapkannya.",
             )
             st.rerun()
 
@@ -342,10 +432,15 @@ def _containers_section() -> None:
 
 
 page_header(
-    "LOCAL OPERATIONS // CONTROL",
-    "Control",
-    "Run pipeline jobs, change the schedule and portals, edit settings, and manage "
-    "Docker services from one local page.",
+    "OPERASIONAL LOKAL // KONTROL",
+    "Pusat Kontrol",
+    "Jalankan job pipeline, ubah jadwal dan portal, atur semua pengaturan .env, "
+    "serta kelola layanan Docker dari satu halaman lokal.",
+)
+page_banner(
+    "control",
+    "Pusat Kontrol menjalankan job pipeline, mengatur jadwal, portal, semua "
+    "pengaturan .env, dan container Docker.",
 )
 
 flash = st.session_state.pop("ops_flash", None)
@@ -356,19 +451,19 @@ if flash:
 show_last_log()
 
 section = st.radio(
-    "Control section",
-    ["Jobs", "Scheduler", "Portals", "Settings", "Containers"],
+    "Bagian kontrol",
+    ["Pekerjaan", "Jadwal", "Portal", "Pengaturan", "Kontainer"],
     horizontal=True,
     label_visibility="collapsed",
     key="control_section",
 )
-if section == "Jobs":
+if section == "Pekerjaan":
     _jobs_section()
-elif section == "Scheduler":
+elif section == "Jadwal":
     _scheduler_section()
-elif section == "Portals":
+elif section == "Portal":
     _portal_section()
-elif section == "Settings":
+elif section == "Pengaturan":
     _settings_section()
 else:
     _containers_section()

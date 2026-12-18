@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 
@@ -82,16 +83,38 @@ def cluster_embeddings(
     return np.asarray(labels, dtype=int), np.asarray(probs, dtype=float)
 
 
+def _env_int(key: str, default: int) -> int:
+    raw = os.getenv(key)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return int(str(raw).strip())
+    except ValueError:
+        return default
+
+
 def run_topics(
     db: Session,
     *,
     target_date: date,
-    window_days: int = 7,
-    min_cluster_size: int = 5,
-    n_components: int = 5,
-    top_n_words: int = 5,
+    window_days: int | None = None,
+    min_cluster_size: int | None = None,
+    n_components: int | None = None,
+    top_n_words: int | None = None,
 ) -> int:
     """Discover topics for target_date over a rolling window and persist idempotently."""
+    window_days = _env_int("TOPICS_WINDOW_DAYS", 7) if window_days is None else window_days
+    min_cluster_size = (
+        _env_int("TOPICS_MIN_CLUSTER_SIZE", 5)
+        if min_cluster_size is None
+        else min_cluster_size
+    )
+    n_components = (
+        _env_int("TOPICS_N_COMPONENTS", 5) if n_components is None else n_components
+    )
+    top_n_words = (
+        _env_int("TOPICS_TOP_N_WORDS", 5) if top_n_words is None else top_n_words
+    )
     existing_ids = list(
         db.scalars(select(Topic.id).where(Topic.created_for_date == target_date))
     )
@@ -159,21 +182,33 @@ def run_topics(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run topic clustering.")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today())
-    parser.add_argument("--window-days", type=int, default=7)
-    parser.add_argument("--min-cluster-size", type=int, default=5)
-    parser.add_argument("--n-components", type=int, default=5)
-    parser.add_argument("--top-n-words", type=int, default=5)
+    parser.add_argument("--window-days", type=int, default=None)
+    parser.add_argument("--min-cluster-size", type=int, default=None)
+    parser.add_argument("--n-components", type=int, default=None)
+    parser.add_argument("--top-n-words", type=int, default=None)
     args = parser.parse_args(argv)
+    window_days = args.window_days if args.window_days is not None else _env_int("TOPICS_WINDOW_DAYS", 7)
+    min_cluster_size = (
+        args.min_cluster_size
+        if args.min_cluster_size is not None
+        else _env_int("TOPICS_MIN_CLUSTER_SIZE", 5)
+    )
+    n_components = (
+        args.n_components if args.n_components is not None else _env_int("TOPICS_N_COMPONENTS", 5)
+    )
+    top_n_words = (
+        args.top_n_words if args.top_n_words is not None else _env_int("TOPICS_TOP_N_WORDS", 5)
+    )
     engine = get_engine()
     session_factory = get_session_factory(engine)
     with session_factory() as db:
         run_topics(
             db,
             target_date=args.date,
-            window_days=args.window_days,
-            min_cluster_size=args.min_cluster_size,
-            n_components=args.n_components,
-            top_n_words=args.top_n_words,
+            window_days=window_days,
+            min_cluster_size=min_cluster_size,
+            n_components=n_components,
+            top_n_words=top_n_words,
         )
     return 0
 

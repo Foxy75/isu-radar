@@ -40,9 +40,10 @@ DEFAULT_ID2LABEL: dict[int, str] = {
 
 
 def _resolve_model_dir(model_dir: str | Path | None, hf_repo: str | None) -> Path:
-    if model_dir is not None:
-        return Path(model_dir)
-    repo = hf_repo or os.getenv("NER_ONNX_REPO", DEFAULT_HF_REPO)
+    local_dir = model_dir or os.getenv("NER_MODEL_DIR")
+    if local_dir:
+        return Path(local_dir)
+    repo = hf_repo or os.getenv("NER_ONNX_REPO") or DEFAULT_HF_REPO
     downloaded = snapshot_download(repo_id=repo)
     return Path(downloaded)
 

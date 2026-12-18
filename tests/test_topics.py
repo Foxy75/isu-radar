@@ -151,3 +151,36 @@ def test_run_topics_edge_cases_and_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(topics_mod, "get_engine", lambda: engine)
     monkeypatch.setattr(topics_mod, "get_session_factory", lambda _e: SessionLocal)
     assert main(["--date", "2026-12-01", "--min-cluster-size", "5"]) == 0
+
+
+def test_topics_cli_reads_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, int] = {}
+
+    class _Ctx:
+        def __enter__(self) -> object:
+            return object()
+
+        def __exit__(self, *_: object) -> bool:
+            return False
+
+    monkeypatch.setattr(topics_mod, "get_engine", lambda: None)
+    monkeypatch.setattr(
+        topics_mod, "get_session_factory", lambda _e=None: (lambda: _Ctx())
+    )
+    monkeypatch.setattr(
+        topics_mod,
+        "run_topics",
+        lambda _db, **kwargs: captured.update(kwargs) or 0,
+    )
+    monkeypatch.setenv("TOPICS_WINDOW_DAYS", "10")
+    monkeypatch.setenv("TOPICS_MIN_CLUSTER_SIZE", "8")
+    monkeypatch.setenv("TOPICS_N_COMPONENTS", "4")
+    monkeypatch.setenv("TOPICS_TOP_N_WORDS", "6")
+    assert main(["--date", "2026-12-01"]) == 0
+    assert captured == {
+        "target_date": date(2026, 12, 1),
+        "window_days": 10,
+        "min_cluster_size": 8,
+        "n_components": 4,
+        "top_n_words": 6,
+    }

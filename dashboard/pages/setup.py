@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from dashboard import ops
-from dashboard.theme import page_header, status_pill
+from dashboard.theme import page_banner, page_header, status_pill
 from dashboard.ui_ops import python_args, run_action, show_last_log
 
 _STATUS_LABEL = {"ok": "OK", "warn": "ATTENTION", "bad": "NOT READY"}
@@ -27,10 +27,15 @@ def _flash(kind: str, message: str) -> None:
 
 
 page_header(
-    "LOCAL OPERATIONS // SETUP & VERIFY",
-    "Setup & Verify",
-    "Check every prerequisite in order, start Docker and the database from here, "
-    "then crawl and search news without touching the command line.",
+    "OPERASIONAL LOKAL // PENGATURAN AWAL",
+    "Pengaturan Awal",
+    "Periksa seluruh prasyarat berurutan, jalankan Docker dan database dari sini, "
+    "lalu crawl dan cari berita tanpa menyentuh baris perintah.",
+)
+page_banner(
+    "setup",
+    "Pengaturan Awal memeriksa prasyarat berurutan: Docker, database, migrasi, "
+    "portal, model ONNX, dan artikel, dengan tombol perbaikan langsung.",
 )
 
 flash = st.session_state.pop("ops_flash", None)

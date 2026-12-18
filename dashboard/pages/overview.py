@@ -18,12 +18,17 @@ from dashboard.db import (
     load_sentiment_breakdown,
     load_topic_portal_matrix,
 )
-from dashboard.theme import empty_state, format_dt, get_active_filters, page_header
+from dashboard.theme import empty_state, format_dt, get_active_filters, page_banner, page_header
 
 page_header(
-    "CONTROL ROOM // TELEMETRY",
-    "Overview",
-    "Indonesian media coverage volume, active spikes, and portal distribution.",
+    "RUANG KONTROL // TELEMETRI",
+    "Ringkasan",
+    "Volume liputan media Indonesia, lonjakan aktif, dan sebaran portal.",
+)
+page_banner(
+    "overview",
+    "Ringkasan menampilkan lonjakan isu teratas, jumlah artikel, distribusi portal, "
+    "tren volume harian, dan komposisi sentimen.",
 )
 
 start_date, end_date, sources = get_active_filters()
@@ -91,7 +96,7 @@ k4.metric("Unread Alerts", metrics["unread_alerts"], help=f"{metrics['alerts']} 
 
 col_vol, col_sent = st.columns([1.5, 1.0])
 with col_vol:
-    st.subheader("Daily Volume Trend")
+    st.subheader("Tren Volume Harian")
     vol_rows = load_daily_volume(
         engine, start_date=start_date, end_date=end_date, sources=sources
     )
@@ -101,7 +106,7 @@ with col_vol:
         empty_state("No volume data", "Adjust the sidebar date window or portal filter.")
 
 with col_sent:
-    st.subheader("Sentiment Breakdown")
+    st.subheader("Rincian Sentimen")
     sent_rows = load_sentiment_breakdown(
         engine, start_date=start_date, end_date=end_date, sources=sources
     )
@@ -110,7 +115,7 @@ with col_sent:
     else:
         empty_state("No sentiment labels", "No scored articles in the active filter window.")
 
-st.subheader("Topic x Portal Coverage")
+st.subheader("Liputan Topik x Portal")
 matrix = load_topic_portal_matrix(
     engine, start_date=start_date, end_date=end_date, sources=sources
 )

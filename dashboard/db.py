@@ -384,6 +384,34 @@ def load_topic_detail(
     }
 
 
+def load_topic_bodies(
+    engine: Engine,
+    topic_id: int,
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    sources: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return every article in a topic with full body for Word Explorer."""
+    clauses, params, expanding = _article_filters(
+        start_date=start_date, end_date=end_date, sources=sources
+    )
+    clauses.append("at.topic_id = :tid")
+    params["tid"] = topic_id
+    where_sql = f"WHERE {' AND '.join(clauses)}"
+    sql = f"""
+        SELECT a.id, a.title, a.url, a.body, a.published_at,
+               s.name AS portal, st.label AS sentiment_label, at.probability
+        FROM article_topics at
+        JOIN articles a ON a.id = at.article_id
+        JOIN sources s ON s.id = a.source_id
+        LEFT JOIN article_sentiment st ON st.article_id = a.id
+        {where_sql}
+        ORDER BY at.probability DESC, a.published_at DESC
+    """
+    return _execute_rows(engine, sql, params, expanding)
+
+
 def load_entities(
     engine: Engine,
     *,

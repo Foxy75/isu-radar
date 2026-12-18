@@ -51,7 +51,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     badge_cls = "cr-pill cr-pill-active" if unread_count > 0 else "cr-pill"
-    badge_txt = f"{unread_count} UNREAD SPIKES" if unread_count else "0 UNREAD"
+    badge_txt = f"{unread_count} SPIKE BELUM DIBACA" if unread_count else "0 BELUM DIBACA"
     st.markdown(
         f"<div style='margin-bottom:0.5rem;'><span class='{badge_cls}'>"
         f"{badge_txt}</span></div>"
@@ -66,21 +66,21 @@ with st.sidebar:
         st.caption(db_probe.fix)
 
     window = st.selectbox(
-        "Time window",
-        ["All time", "Last 7 days", "Last 14 days", "Last 30 days", "Custom"],
+        "Rentang waktu",
+        ["Semua waktu", "7 hari terakhir", "14 hari terakhir", "30 hari terakhir", "Kustom"],
         index=0,
     )
     today = date.today()
-    if window == "All time":
+    if window == "Semua waktu":
         st.session_state["start_date"] = None
         st.session_state["end_date"] = None
-    elif window == "Last 7 days":
+    elif window == "7 hari terakhir":
         st.session_state["start_date"] = today - timedelta(days=7)
         st.session_state["end_date"] = today
-    elif window == "Last 14 days":
+    elif window == "14 hari terakhir":
         st.session_state["start_date"] = today - timedelta(days=14)
         st.session_state["end_date"] = today
-    elif window == "Last 30 days":
+    elif window == "30 hari terakhir":
         st.session_state["start_date"] = today - timedelta(days=30)
         st.session_state["end_date"] = today
     else:
@@ -88,7 +88,7 @@ with st.sidebar:
             today - timedelta(days=14)
         )
         default_end = st.session_state.get("end_date") or today
-        picked = st.date_input("Date range", value=(default_start, default_end))
+        picked = st.date_input("Rentang tanggal", value=(default_start, default_end))
         if isinstance(picked, tuple) and len(picked) == 2:
             st.session_state["start_date"] = picked[0]
             st.session_state["end_date"] = picked[1]
@@ -103,10 +103,10 @@ with st.sidebar:
         s for s in st.session_state.get("sources", []) if s in available_sources
     ]
     st.session_state["sources"] = st.multiselect(
-        "Portals",
+        "Portal berita",
         options=available_sources,
         default=current_sources,
-        placeholder="All active portals",
+        placeholder="Semua portal aktif",
     )
 
 
@@ -165,17 +165,64 @@ def alert_status_bar() -> None:
     )
 
 
-alert_title = f"Alerts ({unread_count})" if unread_count else "Alerts"
-pages = [
-    st.Page("pages/overview.py", title="Overview", icon=":material/radar:", default=True, url_path="overview"),
-    st.Page("pages/issue_explorer.py", title="Issue Explorer", icon=":material/topic:", url_path="issues"),
-    st.Page("pages/entity_watch.py", title="Entity Watch", icon=":material/hub:", url_path="entities"),
-    st.Page("pages/alerts.py", title=alert_title, icon=":material/notifications_active:", url_path="alerts"),
-    st.Page("pages/scraper_health.py", title="Scraper Health", icon=":material/monitor_heart:", url_path="health"),
-    st.Page("pages/search.py", title="Search", icon=":material/search:", url_path="search"),
-    st.Page("pages/control.py", title="Control", icon=":material/play_circle:", url_path="control"),
-    st.Page("pages/setup.py", title="Setup & Verify", icon=":material/settings:", url_path="setup"),
-]
+alert_title = f"Lonjakan Isu ({unread_count})" if unread_count else "Lonjakan Isu"
+pages = {
+    "Pantau": [
+        st.Page(
+            "pages/overview.py",
+            title="Ringkasan",
+            icon=":material/radar:",
+            default=True,
+            url_path="overview",
+        ),
+        st.Page(
+            "pages/alerts.py",
+            title=alert_title,
+            icon=":material/notifications_active:",
+            url_path="alerts",
+        ),
+    ],
+    "Eksplorasi": [
+        st.Page(
+            "pages/issue_explorer.py",
+            title="Eksplorasi Topik",
+            icon=":material/topic:",
+            url_path="issues",
+        ),
+        st.Page(
+            "pages/search.py",
+            title="Cari Artikel",
+            icon=":material/search:",
+            url_path="search",
+        ),
+        st.Page(
+            "pages/entity_watch.py",
+            title="Pantau Entitas",
+            icon=":material/hub:",
+            url_path="entities",
+        ),
+    ],
+    "Operasional": [
+        st.Page(
+            "pages/control.py",
+            title="Pusat Kontrol",
+            icon=":material/play_circle:",
+            url_path="control",
+        ),
+        st.Page(
+            "pages/scraper_health.py",
+            title="Kesehatan Scraper",
+            icon=":material/monitor_heart:",
+            url_path="health",
+        ),
+        st.Page(
+            "pages/setup.py",
+            title="Pengaturan Awal",
+            icon=":material/settings:",
+            url_path="setup",
+        ),
+    ],
+}
 
 nav = st.navigation(pages)
 alert_status_bar()
@@ -183,8 +230,8 @@ try:
     nav.run()
 except DBAPIError as error:
     empty_state(
-        "Database unavailable",
-        f"{str(error)[:200]} — Start Docker and the database from Setup & Verify.",
+        "Database tidak tersedia",
+        f"{str(error)[:200]} — Jalankan Docker dan database dari Pengaturan Awal.",
     )
-    if st.button("Open Setup & Verify"):
+    if st.button("Buka Pengaturan Awal"):
         st.switch_page("pages/setup.py")

@@ -146,6 +146,26 @@ def test_detect_spikes_topics_entities_and_cooldown() -> None:
         assert len(later_alerts) == 2
 
 
+def test_spike_config_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ALERT_LOOKBACK_DAYS", "10")
+    monkeypatch.setenv("ALERT_K_STD", "3.5")
+    monkeypatch.setenv("ALERT_MIN_COUNT", "8")
+    monkeypatch.setenv("ALERT_COOLDOWN_HOURS", "12")
+    monkeypatch.setenv("ALERT_METHOD", "ewma")
+    monkeypatch.setenv("ALERT_EWMA_ALPHA", "0.5")
+    cfg = SpikeConfig.from_env()
+    assert cfg == SpikeConfig(
+        lookback_days=10,
+        k_std=3.5,
+        min_count=8,
+        cooldown_hours=12,
+        method="ewma",
+        ewma_alpha=0.5,
+    )
+    monkeypatch.setenv("ALERT_METHOD", "invalid")
+    assert SpikeConfig.from_env().method == "zscore"
+
+
 def test_retrospective_evaluate() -> None:
     start = date(2026, 11, 1)
     series = {

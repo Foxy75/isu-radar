@@ -46,13 +46,23 @@ def _resolve_model_files(
     from huggingface_hub import hf_hub_download
     from huggingface_hub.errors import EntryNotFoundError
 
-    repo_id = os.getenv("EMBED_ONNX_REPO", hf_repo)
+    repo_id = os.getenv("EMBED_ONNX_REPO") or hf_repo
     try:
         onnx_file = hf_hub_download(repo_id=repo_id, filename="onnx/model_quantized.onnx")
     except (EntryNotFoundError, OSError):
         onnx_file = hf_hub_download(repo_id=repo_id, filename="onnx/model.onnx")
     tok_file = hf_hub_download(repo_id=repo_id, filename="tokenizer.json")
     return Path(onnx_file), Path(tok_file)
+
+
+def _env_int(key: str, default: int) -> int:
+    raw = os.getenv(key)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return int(str(raw).strip())
+    except ValueError:
+        return default
 
 
 def _pad_encodings(encodings: list[Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -83,8 +93,10 @@ class OnnxEmbedder:
         *,
         model_name: str = DEFAULT_MODEL_NAME,
         model_dir: str | Path | None = None,
-        batch_size: int = DEFAULT_BATCH_SIZE,
+        batch_size: int | None = None,
     ) -> None:
+        if batch_size is None:
+            batch_size = _env_int("EMBED_BATCH_SIZE", DEFAULT_BATCH_SIZE)
         if batch_size < 1:
             raise ValueError("batch_size must be >= 1")
         self.model_name = model_name
@@ -151,7 +163,7 @@ def run_embeddings(
     embedder: OnnxEmbedder | None = None,
     *,
     limit: int | None = None,
-    batch_size: int = DEFAULT_BATCH_SIZE,
+    batch_size: int | None = None,
     model_name: str = DEFAULT_MODEL_NAME,
     model_version: str = DEFAULT_MODEL_VERSION,
 ) -> int:
@@ -191,7 +203,7 @@ def run_embeddings(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run ONNX article embeddings.")
     parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE)
+    parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--hf-repo", type=str, default=DEFAULT_MODEL_NAME)
     parser.add_argument("--model-dir", type=str, default=None)
     parser.add_argument("--model-version", type=str, default=DEFAULT_MODEL_VERSION)

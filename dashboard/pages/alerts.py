@@ -13,12 +13,23 @@ from dashboard.db import (
     load_alerts,
     load_unread_alert_count,
 )
-from dashboard.theme import empty_state, format_dt, get_active_filters, page_header
+from dashboard.theme import (
+    empty_state,
+    format_dt,
+    get_active_filters,
+    page_banner,
+    page_header,
+)
 
 page_header(
-    "SPIKE MONITOR // TRIAGE",
-    "Spike Alerts",
-    "Inspect abnormal volume bursts and acknowledge reviewed signals.",
+    "PEMANTAU LONJAKAN // TRIASE",
+    "Lonjakan Isu",
+    "Periksa lonjakan volume tidak wajar dan tandai sinyal yang sudah ditinjau.",
+)
+page_banner(
+    "alerts",
+    "Lonjakan Isu menunjukkan sinyal volume tidak wajar. Tandai sinyal yang sudah "
+    "ditinjau agar tidak muncul lagi sebagai belum dibaca.",
 )
 
 start_date, end_date, _ = get_active_filters()
@@ -27,14 +38,19 @@ unread_total = load_unread_alert_count(engine)
 
 col_status, _, col_ack_all = st.columns([1.2, 1.8, 1.0])
 status_filter = col_status.selectbox(
-    "Alert status",
+    "Status sinyal",
     ["all", "unread", "acknowledged"],
     index=0,
+    format_func=lambda s: {
+        "all": "Semua",
+        "unread": "Belum dibaca",
+        "acknowledged": "Sudah ditinjau",
+    }[s],
 )
 with col_ack_all:
     st.write("")
     if st.button(
-        "Acknowledge All",
+        "Tandai Semua Dibaca",
         type="primary",
         disabled=unread_total == 0,
         width="stretch",
@@ -102,7 +118,7 @@ for alert in alerts:
         )
     with action_col:
         if is_unread and st.button(
-            "Acknowledge",
+            "Tandai Dibaca",
             key=f"ack_{alert['id']}",
             type="secondary",
             width="stretch",

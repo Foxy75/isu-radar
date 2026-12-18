@@ -10,12 +10,17 @@ from dashboard.db import (
     load_scraper_health,
     load_source_health_summary,
 )
-from dashboard.theme import empty_state, get_active_filters, page_header
+from dashboard.theme import empty_state, get_active_filters, page_banner, page_header
 
 page_header(
-    "INGESTION TELEMETRY // SCRAPLING",
-    "Scraper Health",
-    "Per-portal crawl throughput, selector resilience, and recent run logs.",
+    "TELEMETRI INGESTI // SCRAPLING",
+    "Kesehatan Scraper",
+    "Throughput crawl per portal, ketahanan selector, dan riwayat proses terakhir.",
+)
+page_banner(
+    "health",
+    "Kesehatan Scraper menampilkan ringkasan keberhasilan crawl per portal dan "
+    "riwayat proses crawl terakhir.",
 )
 
 _, _, sources = get_active_filters()
@@ -39,7 +44,7 @@ k2.metric("Pages Attempted", f"{total_attempted:,}")
 k3.metric("Fetch Success", f"{success_rate:.1f}%")
 k4.metric("Selector Failures", total_sel_fail)
 
-st.subheader("Portal Health Summary")
+st.subheader("Ringkasan Kesehatan Portal")
 if summary:
     sum_df = pd.DataFrame(summary)
     if "avg_latency_ms" in sum_df.columns:
@@ -50,7 +55,7 @@ if summary:
 else:
     empty_state("No portal summaries", "No sources match the active portal filter.")
 
-st.subheader("Recent Crawl Runs")
+st.subheader("Riwayat Crawl Terakhir")
 if runs:
     runs_df = pd.DataFrame(runs)
     if "avg_latency_ms" in runs_df.columns:

@@ -12,14 +12,20 @@ from dashboard.db import get_dashboard_engine, load_entities, load_entity_detail
 from dashboard.theme import (
     empty_state,
     get_active_filters,
+    page_banner,
     page_header,
     render_article_card,
 )
 
 page_header(
-    "NAMED ENTITIES // WATCHLIST",
-    "Entity Watch",
-    "Track mention velocity, sentiment posture, and co-occurring entities.",
+    "ENTITAS BERNAMA // DAFTAR PANTAU",
+    "Pantau Entitas",
+    "Lacak kecepatan sebutan, sikap sentimen, dan entitas yang muncul bersamaan.",
+)
+page_banner(
+    "entities",
+    "Pantau Entitas melacak tokoh, organisasi, dan lokasi: tren sebutan, sentimen, "
+    "entitas pendamping, dan artikel terkait.",
 )
 
 start_date, end_date, sources = get_active_filters()
@@ -44,7 +50,7 @@ if not entities:
     )
     st.stop()
 
-st.subheader("Top Mentioned Entities")
+st.subheader("Entitas Paling Banyak Disebut")
 st.plotly_chart(entity_bar_chart(entities), width="stretch")
 
 ent_options = {
@@ -80,7 +86,7 @@ st.markdown(
 
 col_tl, col_sent = st.columns([1.45, 1.0])
 with col_tl:
-    st.subheader("Mention Timeline")
+    st.subheader("Linimasa Sebutan")
     timeline = detail.get("timeline") or []
     if timeline:
         st.plotly_chart(
@@ -91,21 +97,21 @@ with col_tl:
         empty_state("No timeline data", "No dated mentions match active filters.")
 
 with col_sent:
-    st.subheader("Sentiment Posture")
+    st.subheader("Sikap Sentimen")
     sent = detail.get("sentiment") or []
     if sent:
         st.plotly_chart(sentiment_chart(sent), width="stretch")
     else:
         empty_state("No sentiment data", "No sentiment-scored articles for this entity.")
 
-st.subheader("Co-mentioned Entities")
+st.subheader("Entitas Disebut Bersamaan")
 co_mentions = detail.get("co_mentions") or []
 if co_mentions:
     st.dataframe(pd.DataFrame(co_mentions), width="stretch", hide_index=True)
 else:
     empty_state("No co-mentions", "No co-occurring entities in the filtered window.")
 
-st.subheader("Recent Coverage")
+st.subheader("Liputan Terbaru")
 articles = detail.get("articles") or []
 if articles:
     for art in articles:
