@@ -32,7 +32,13 @@
     "note": "Requires labeled CSV (300-500 rows) and Colab T4 ONNX export; see eval/sentiment_report.md"
   },
   "spike_eval": {
-    "status": "PENDING USER INPUT",
-    "note": "Retrospective validation needs 3-5 historical Indonesian news events; see eval/spike_eval.md"
+    "status": "MEASURED",
+    "evaluated_at": "2026-12-18",
+    "events_total": 5,
+    "events_detected": 5,
+    "recall": 1.0,
+    "false_positives": 19,
+    "tolerance_days": 1,
+    "method": "Detik search-index daily volume per event keyword, 2026 window, peak-date derived events; see eval/spike_eval.md"
   }
 }

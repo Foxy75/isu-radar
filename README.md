@@ -58,7 +58,7 @@ Indonesian news media-monitoring pipeline: crawls news sources, extracts embeddi
 ## Evaluation Summary
 
 - **Sentiment**: 3-class model (negative/neutral/positive) served as INT8 ONNX. Full report in [eval/sentiment_report.md](eval/sentiment_report.md) — _pending labeled evaluation CSV and Colab T4 export (see checkpoint below)_.
-- **Spike detection**: retrospective validation framework in [eval/spike_eval.md](eval/spike_eval.md) — _pending 3-5 historical Indonesian news events for ground truth_.
+- **Spike detection**: retrospective validation on 5 owner-supplied 2026 event topics (BBM geopolitik, Kabinet Prabowo, IHSG, korupsi MBG, keracunan MBG): **recall 1.00 (5/5)**, **19 false positives** across 5 keyword series. Details and methodology in [eval/spike_eval.md](eval/spike_eval.md).
 - **End-to-end verification**: all 6 dashboard pages verified on empty and populated PostgreSQL via headless Chromium; Alert Acknowledge button confirmed to update `alerts.notified_at`.
 
 ## Measured Metrics (Stage 5)
@@ -80,4 +80,4 @@ Per PRD §8: the dashboard shows only short snippets and links to the original a
 - Single-node localhost deployment; no cloud hosting, no external alert channels (alert center is in-app only).
 - NLP models are distilled ONNX INT8 exports; accuracy is below fp32/full-transformer baselines (see eval reports).
 - Topic clustering quality depends on corpus volume; small datasets may yield few or no clusters (HDBSCAN noise points excluded).
-- Sentiment and spike evaluations are incomplete until user-supplied labeled data and historical events are provided.
+- Sentiment evaluation is incomplete until the user-supplied labeled data and Colab T4 export are provided.
