@@ -9,15 +9,21 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-from dashboard.theme import PALETTE
+from dashboard.theme import PALETTE, sentiment_label
 
 _COLOR_SEQUENCE = [
-    PALETTE["azure"],
     PALETTE["sky"],
-    PALETTE["ink"],
-    PALETTE["ghost_border"],
-    "#4ea1ff",
+    PALETTE["ok"],
+    PALETTE["warn"],
+    PALETTE["subtle"],
+    PALETTE["sky_stroke"],
+    PALETTE["bad"],
 ]
+
+_Y_AXIS_TITLES = {
+    "articles": "Artikel",
+    "mentions": "Sebutan",
+}
 
 
 def _as_df(data: pd.DataFrame | Sequence[dict[str, Any]] | None) -> pd.DataFrame:
@@ -26,7 +32,7 @@ def _as_df(data: pd.DataFrame | Sequence[dict[str, Any]] | None) -> pd.DataFrame
     return pd.DataFrame(list(data) if data else [])
 
 
-def _empty_figure(message: str = "NO DATA IN ACTIVE WINDOW") -> go.Figure:
+def _empty_figure(message: str = "Belum ada data pada jendela aktif") -> go.Figure:
     fig = go.Figure()
     fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)",
@@ -105,17 +111,17 @@ def topic_portal_heatmap(
     """Render a Topic x Portal coverage heatmap."""
     df = _as_df(data)
     if df.empty:
-        return _empty_figure("NO TOPIC COVERAGE DATA")
+        return _empty_figure("Belum ada data cakupan topik")
     piv = df.pivot(index="topic", columns="portal", values="articles").fillna(0)
     fig = px.imshow(
         piv,
         color_continuous_scale=[
             [0.0, PALETTE["navy"]],
-            [0.45, PALETTE["azure"]],
+            [0.45, PALETTE["sky_stroke"]],
             [1.0, PALETTE["sky"]],
         ],
         aspect="auto",
-        labels={"color": "Articles"},
+        labels={"color": "Artikel"},
     )
     _apply_control_room_layout(fig, height=max(300, min(560, 42 * len(piv) + 90)))
     fig.update_xaxes(title=None, showgrid=False)
@@ -145,7 +151,7 @@ def entity_bar_chart(
     """Render horizontal bar chart of top mentioned entities."""
     df = _as_df(data)
     if df.empty:
-        return _empty_figure("NO ENTITY MENTIONS IN WINDOW")
+        return _empty_figure("Belum ada penyebutan entitas")
     top = df.head(15)
     fig = px.bar(
         top,
@@ -157,7 +163,7 @@ def entity_bar_chart(
     )
     _apply_control_room_layout(fig, height=max(280, 28 * len(top) + 90))
     fig.update_layout(yaxis={"categoryorder": "total ascending", "title": None})
-    fig.update_xaxes(title="Mentions")
+    fig.update_xaxes(title="Penyebutan")
     return fig
 
 
@@ -169,7 +175,7 @@ def daily_volume_chart(
     """Render daily volume trend (grouped by portal when present)."""
     df = _as_df(data)
     if df.empty:
-        return _empty_figure("NO DAILY VOLUME DATA")
+        return _empty_figure("Belum ada data volume harian")
     if "portal" in df.columns:
         fig = px.line(
             df,
@@ -189,11 +195,11 @@ def daily_volume_chart(
         )
         fig.update_traces(
             line={"color": PALETTE["sky"], "width": 2},
-            fillcolor="rgba(0, 109, 221, 0.18)",
+            fillcolor="rgba(76, 154, 255, 0.15)",
         )
     _apply_control_room_layout(fig, height=300)
     fig.update_xaxes(title=None)
-    fig.update_yaxes(title=y_col.capitalize())
+    fig.update_yaxes(title=_Y_AXIS_TITLES.get(y_col, "Artikel"))
     return fig
 
 
@@ -203,17 +209,17 @@ def sentiment_chart(
     """Render sentiment breakdown bar chart."""
     df = _as_df(data)
     if df.empty:
-        return _empty_figure("NO SENTIMENT DATA")
+        return _empty_figure("Belum ada data sentimen")
     color_map = {
-        "positive": PALETTE["sky"],
-        "neutral": PALETTE["ghost_border"],
-        "negative": PALETTE["azure"],
+        "positive": PALETTE["ok"],
+        "neutral": PALETTE["muted"],
+        "negative": PALETTE["bad"],
     }
-    colors = [color_map.get(str(lbl).lower(), PALETTE["ink"]) for lbl in df["label"]]
+    colors = [color_map.get(str(lbl).lower(), PALETTE["muted"]) for lbl in df["label"]]
     fig = go.Figure(
         data=[
             go.Bar(
-                x=df["label"].astype(str).str.upper(),
+                x=[sentiment_label(lbl) for lbl in df["label"]],
                 y=df["count"],
                 marker={"color": colors, "line": {"width": 0}},
             )
@@ -221,5 +227,5 @@ def sentiment_chart(
     )
     _apply_control_room_layout(fig, height=300)
     fig.update_xaxes(title=None, showgrid=False)
-    fig.update_yaxes(title="Articles")
+    fig.update_yaxes(title="Artikel")
     return fig

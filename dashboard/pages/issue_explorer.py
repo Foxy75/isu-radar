@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -19,9 +18,11 @@ from dashboard.db import (
 from dashboard.theme import (
     empty_state,
     get_active_filters,
+    labeled_frame,
     page_banner,
     page_header,
     render_article_card,
+    sentiment_label,
 )
 from dashboard.word_explore import (
     highlight_html,
@@ -30,7 +31,7 @@ from dashboard.word_explore import (
 )
 
 page_header(
-    "INTELIJEN TOPIK // CLUSTER",
+    "Topik harian",
     "Eksplorasi Topik",
     "Periksa cluster topik harian, tanda tangan kata kunci, dan liputan per portal.",
 )
@@ -72,18 +73,14 @@ if not topic:
     st.stop()
 
 kw_list = topic.get("keywords") or []
-kw_html = "".join(
-    f"<span class='cr-pill'>{html.escape(str(kw))}</span>" for kw in kw_list[:10]
-)
+kw_html = " · ".join(html.escape(str(kw)) for kw in kw_list[:10])
 st.markdown(
     f"<div class='cr-card'>"
     f"<div class='cr-eyebrow'>CLUSTER #{topic['id']} · {topic['created_for_date']}</div>"
-    f"<div style='font-size:1.35rem;font-weight:300;color:#f2faff;"
-    f"letter-spacing:-0.02em;margin-bottom:0.45rem;'>"
-    f"{html.escape(str(topic['label']))}</div>"
-    f"<div style='margin-bottom:0.45rem;'>"
-    f"<span class='cr-pill cr-pill-active'>{topic['article_count']} ARTIKEL</span>"
-    f"{kw_html}</div></div>",
+    f"<div class='cr-title-lg'>{html.escape(str(topic['label']))}</div>"
+    f"<div class='cr-meta'>{topic['article_count']} artikel</div>"
+    f"<div>{kw_html}</div>"
+    f"</div>",
     unsafe_allow_html=True,
 )
 
@@ -208,7 +205,7 @@ else:
             cols = st.columns(5)
             for col, item in zip(cols, words[start : start + 5], strict=False):
                 if col.button(
-                    str(item["word"]),
+                    f"{item['word']} · {item['articles']}",
                     key=f"we_word_{item['word']}",
                     help=f"{item['articles']} artikel · {item['occurrences']} kemunculan",
                     use_container_width=True,
@@ -266,7 +263,7 @@ else:
             )
         else:
             st.markdown(
-                f"<div class='cr-eyebrow' style='margin-bottom:0.6rem;'>"
+                f"<div class='cr-eyebrow'>"
                 f"{outcome['article_count']} ARTIKEL DARI {outcome['portal_count']} PORTAL · "
                 f"{outcome['total_hits']} KEMUNCULAN '{html.escape(q)}'</div>",
                 unsafe_allow_html=True,
@@ -275,32 +272,40 @@ else:
                 title = html.escape(str(item.get("title") or "Tanpa judul"))
                 url = html.escape(str(item.get("url") or "#"), quote=True)
                 portal = html.escape(str(item.get("portal") or "unknown"))
-                published = html.escape(str(item.get("published_at") or "")[:16].replace("T", " "))
+                published = html.escape(
+                    str(item.get("published_at") or "")[:16].replace("T", " ")
+                )
                 sentiment = item.get("sentiment_label")
-                hit_pill = f"<span class='cr-pill cr-pill-active'>{item['hits']} KATA</span>"
-                sent_pill = (
-                    f"<span class='cr-pill'>{html.escape(str(sentiment).upper())}</span>"
+                sent_cls = {
+                    "positive": "cr-pill cr-pill-ok",
+                    "neutral": "cr-pill cr-pill-mute",
+                    "negative": "cr-pill cr-pill-bad",
+                }.get(str(sentiment), "cr-pill cr-pill-mute")
+                sent_html = (
+                    f"<span class='{sent_cls}'>"
+                    f"{html.escape(sentiment_label(sentiment))}</span> · "
                     if sentiment
                     else ""
+                )
+                meta_html = (
+                    f"{portal} · {item['hits']} kecocokan · {sent_html}{published}"
                 )
                 excerpt_rows = []
                 for excerpt in item.get("excerpts") or []:
                     highlighted = highlight_html(excerpt["text"], q, we_whole_word)
                     frag_url = html.escape(str(excerpt.get("url") or url), quote=True)
                     excerpt_rows.append(
-                        "<div style='margin-top:0.55rem;border-top:1px solid #1a2231;"
-                        "padding-top:0.5rem;'>"
-                        f"<div class='cr-snippet' style='margin:0;'>{highlighted}</div>"
+                        "<div class='cr-rule'></div>"
+                        f"<div class='cr-snippet'>{highlighted}</div>"
                         f"<div class='cr-meta'><a class='cr-link' href='{frag_url}' "
                         "target='_blank' rel='noopener noreferrer'>"
-                        "Buka posisi kata di artikel asli</a></div></div>"
+                        "Buka posisi kata di artikel asli</a></div>"
                     )
                 st.markdown(
                     f"<div class='cr-card'>"
                     f"<a class='cr-link' href='{url}' target='_blank' "
                     f"rel='noopener noreferrer'>{title}</a>"
-                    f"<div class='cr-meta'><span class='cr-pill'>{portal}</span>"
-                    f"{sent_pill}{hit_pill}{published}</div>"
+                    f"<div class='cr-meta'>{meta_html}</div>"
                     f"{''.join(excerpt_rows)}</div>",
                     unsafe_allow_html=True,
                 )
@@ -328,7 +333,7 @@ with col_sent:
 st.subheader("Entitas Utama")
 entities = detail.get("entities") or []
 if entities:
-    st.dataframe(pd.DataFrame(entities), width="stretch", hide_index=True)
+    st.dataframe(labeled_frame(pd.DataFrame(entities)), width="stretch", hide_index=True)
 else:
     empty_state("Belum ada entitas tertaut", "Tidak ada entitas terekstrak di jendela topik ini.")
 

@@ -11,14 +11,14 @@ from sqlalchemy.exc import DBAPIError
 from dashboard import ops
 from dashboard.db import (
     get_dashboard_engine,
-    load_sources,
     load_unread_alert_count,
     load_unread_alerts,
 )
 from dashboard.theme import apply_theme, empty_state, format_dt, status_pill
+from dashboard.ui_ops import render_portal_popover
 
 st.set_page_config(
-    page_title="IsuRadar — Control Room",
+    page_title="IsuRadar · Pusat Pantau",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -36,7 +36,7 @@ except Exception:  # noqa: BLE001 - dashboard must open even when DB is down
 
 last_toasted = int(st.session_state.get("last_toasted_unread", 0))
 if db_ready and unread_count > last_toasted:
-    st.toast(f"{unread_count} unread spike alert(s) detected.")
+    st.toast(f"{unread_count} lonjakan baru terdeteksi.")
 if db_ready:
     st.session_state["last_toasted_unread"] = unread_count
 
@@ -45,19 +45,18 @@ db_probe = ops.probe_db()
 
 with st.sidebar:
     st.markdown(
-        "<div class='cr-eyebrow'>ISURADAR // MEDIA TELEMETRY</div>"
-        "<div style='font-size:1.25rem;font-weight:300;letter-spacing:-0.03em;"
-        "color:#f2faff;margin-bottom:0.55rem;'>Quiet Control Room</div>",
+        "<div class='cr-eyebrow'>ISURADAR</div>"
+        "<div class='cr-title-lg'>Pemantauan Isu</div>",
         unsafe_allow_html=True,
     )
     badge_cls = "cr-pill cr-pill-active" if unread_count > 0 else "cr-pill"
-    badge_txt = f"{unread_count} SPIKE BELUM DIBACA" if unread_count else "0 BELUM DIBACA"
+    badge_txt = (
+        f"{unread_count} LONJAKAN BELUM DIBACA" if unread_count else "0 BELUM DIBACA"
+    )
+    st.markdown(f"<span class='{badge_cls}'>{badge_txt}</span>", unsafe_allow_html=True)
     st.markdown(
-        f"<div style='margin-bottom:0.5rem;'><span class='{badge_cls}'>"
-        f"{badge_txt}</span></div>"
-        f"<div style='margin-bottom:1rem;'>"
-        f"{status_pill('DOCKER', docker_probe.status, docker_probe.detail)}"
-        f"{status_pill('DB', db_probe.status, db_probe.detail)}</div>",
+        status_pill("DOCKER", docker_probe.status, docker_probe.detail)
+        + status_pill("DB", db_probe.status, db_probe.detail),
         unsafe_allow_html=True,
     )
     if not docker_probe.ok:
@@ -93,21 +92,7 @@ with st.sidebar:
             st.session_state["start_date"] = picked[0]
             st.session_state["end_date"] = picked[1]
 
-    available_sources: list[str] = []
-    if db_ready and engine is not None:
-        try:
-            available_sources = load_sources(engine)
-        except Exception:  # noqa: BLE001
-            available_sources = []
-    current_sources = [
-        s for s in st.session_state.get("sources", []) if s in available_sources
-    ]
-    st.session_state["sources"] = st.multiselect(
-        "Portal berita",
-        options=available_sources,
-        default=current_sources,
-        placeholder="Semua portal aktif",
-    )
+    render_portal_popover(engine if db_ready else None, key_prefix="sb")
 
 
 @st.fragment(run_every=60)
@@ -125,7 +110,7 @@ def alert_status_bar() -> None:
 
     prev_toasted = int(st.session_state.get("last_toasted_unread", 0))
     if live_db.ok and live_unread > prev_toasted:
-        st.toast(f"{live_unread} unread spike alert(s) detected.")
+        st.toast(f"{live_unread} lonjakan baru terdeteksi.")
     if live_db.ok:
         st.session_state["last_toasted_unread"] = live_unread
 
@@ -139,16 +124,16 @@ def alert_status_bar() -> None:
                 str(details.get("name") or f"{item['subject_type']}#{item['subject_id']}")
             )
             mag = float(item.get("magnitude") or 0)
-            lead = f" · TOP: {name} ({mag:.0f}) at {format_dt(item.get('detected_at'))}"
+            lead = f" · TERATAS: {name} ({mag:.0f}) · {format_dt(item.get('detected_at'))} UTC"
         status_html = (
-            f"<span><span class='cr-dot'></span>"
-            f"<strong style='color:#f2faff;'>{live_unread} UNREAD SPIKE(S)</strong>"
+            f"<span><span class='cr-dot cr-dot-bad'></span>"
+            f"<strong>{live_unread} LONJAKAN BELUM DIBACA</strong>"
             f"{lead}</span>"
         )
     else:
         status_html = (
-            "<span><span class='cr-dot' style='background:#2f4b68;'></span>"
-            "SPIKE MONITOR · ALL CLEAR</span>"
+            "<span><span class='cr-dot cr-dot-ok'></span>"
+            "PEMANTAU LONJAKAN · SEMUA AMAN</span>"
         )
 
     health_html = (
@@ -158,8 +143,7 @@ def alert_status_bar() -> None:
     stamp = datetime.now(UTC).strftime("%H:%M:%S UTC")
     st.markdown(
         f"<div class='cr-status-bar'>"
-        f"<span style='display:flex;align-items:center;gap:0.25rem;"
-        f"flex-wrap:wrap;'>{health_html}{status_html}</span>"
+        f"<span>{health_html}{status_html}</span>"
         f"<span>SYNC {stamp}</span></div>",
         unsafe_allow_html=True,
     )
@@ -167,6 +151,14 @@ def alert_status_bar() -> None:
 
 alert_title = f"Lonjakan Isu ({unread_count})" if unread_count else "Lonjakan Isu"
 pages = {
+    "Pencarian": [
+        st.Page(
+            "pages/search.py",
+            title="Cari Artikel",
+            icon=":material/search:",
+            url_path="search",
+        ),
+    ],
     "Pantau": [
         st.Page(
             "pages/overview.py",
@@ -188,12 +180,6 @@ pages = {
             title="Eksplorasi Topik",
             icon=":material/topic:",
             url_path="issues",
-        ),
-        st.Page(
-            "pages/search.py",
-            title="Cari Artikel",
-            icon=":material/search:",
-            url_path="search",
         ),
         st.Page(
             "pages/entity_watch.py",
@@ -231,7 +217,7 @@ try:
 except DBAPIError as error:
     empty_state(
         "Database tidak tersedia",
-        f"{str(error)[:200]} — Jalankan Docker dan database dari Pengaturan Awal.",
+        f"{str(error)[:200]}. Jalankan Docker dan database dari Pengaturan Awal.",
     )
     if st.button("Buka Pengaturan Awal"):
         st.switch_page("pages/setup.py")

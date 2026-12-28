@@ -9,3 +9,22 @@ gatherUsageStats = false
 address = "127.0.0.1"
 port = 8501
 headless = false
+
+# Dark theme tokens. Without this block Streamlit renders light widget
+# internals (popovers, menus, scrollbars) under the dark CSS overrides.
+[theme]
+base = "dark"
+primaryColor = "#4c9aff"
+backgroundColor = "#0b1018"
+secondaryBackgroundColor = "#131a26"
+textColor = "#e8edf4"
+borderColor = "#263041"
+font = "Inter, Segoe UI, sans-serif"
+codeFont = "JetBrains Mono, Consolas, monospace"
+baseFontSize = 15
+showWidgetBorder = true
+
+[theme.sidebar]
+secondaryBackgroundColor = "#0d1220"
+textColor = "#c6cfd9"
+borderColor = "#1c2432"

@@ -7,21 +7,19 @@ from sqlalchemy.exc import DBAPIError
 
 from dashboard.db import (
     get_dashboard_engine,
-    load_article_detail,
     load_recent_articles,
     search_articles,
 )
 from dashboard.theme import (
     empty_state,
-    format_dt,
-    get_active_filters,
     page_banner,
     page_header,
     render_article_card,
 )
+from dashboard.ui_ops import render_portal_popover
 
 page_header(
-    "INDEKS ARSIP // POSTGRESQL TSVECTOR",
+    "Arsip artikel",
     "Cari Artikel",
     "Pencarian full-text pada judul dan isi artikel lengkap dengan sumber portal.",
 )
@@ -31,28 +29,42 @@ page_banner(
     "full-text PostgreSQL.",
 )
 
-start_date, end_date, sources = get_active_filters()
-
-col_q, col_sent = st.columns([3.0, 1.0])
-query = col_q.text_input(
-    "Kata kunci pencarian",
-    placeholder="Masukkan kata kunci (mis. subsidi energi, inflasi pangan)...",
-)
-sentiment = col_sent.selectbox(
-    "Sentimen",
-    ["All", "positive", "neutral", "negative"],
-    index=0,
-    format_func=lambda s: {
-        "All": "Semua",
-        "positive": "Positif",
-        "neutral": "Netral",
-        "negative": "Negatif",
-    }[s],
-)
-
 engine = get_dashboard_engine()
+query = str(st.session_state.get("search_query", ""))
+hero = not query.strip()
+
+with st.form("search_form", clear_on_submit=False, border=False):
+    col_q, col_btn = st.columns([6, 1], vertical_alignment="bottom")
+    col_q.text_input(
+        "Kata kunci pencarian",
+        key="search_query",
+        label_visibility="collapsed" if hero else "visible",
+        placeholder="Masukkan kata kunci (mis. subsidi energi, inflasi pangan)...",
+    )
+    col_btn.form_submit_button("Cari", use_container_width=True, type="primary")
+query = str(st.session_state.get("search_query", ""))
+has_query = bool(query.strip())
+
+col_portal, col_sent = st.columns([3.0, 1.0])
+with col_portal:
+    sources = render_portal_popover(engine, key_prefix="search")
+with col_sent:
+    sentiment = st.selectbox(
+        "Sentimen",
+        ["All", "positive", "neutral", "negative"],
+        index=0,
+        format_func=lambda s: {
+            "All": "Semua",
+            "positive": "Positif",
+            "neutral": "Netral",
+            "negative": "Negatif",
+        }[s],
+    )
+start_date = st.session_state.get("start_date")
+end_date = st.session_state.get("end_date")
+
 try:
-    if query.strip():
+    if has_query:
         results = search_articles(
             engine,
             query,
@@ -74,59 +86,34 @@ try:
         heading = f"{len(results)} ARTIKEL TERBARU"
 except DBAPIError as error:
     empty_state(
-        "Database unavailable",
-        f"{str(error)[:200]} — Start the database from Setup & Verify.",
+        "Database tidak tersedia",
+        f"{str(error)[:200]}. Jalankan database dari Pengaturan Awal.",
     )
-    if st.button("Open Setup & Verify", key="search_db_setup"):
+    if st.button("Buka Pengaturan Awal", key="search_db_setup"):
         st.switch_page("pages/setup.py")
     st.stop()
 
 if not results:
-    if query.strip():
+    if has_query:
         empty_state(
-            "No matching articles",
-            "Try broader keywords, another spelling, or relax the sidebar date "
-            "window and portal filter. You can also crawl fresh articles from Control.",
+            "Tidak ada artikel yang cocok",
+            "Coba kata kunci yang lebih umum, ejaan lain, atau longgarkan rentang "
+            "tanggal dan filter portal. Anda juga bisa crawl artikel baru dari "
+            "Pusat Kontrol.",
         )
     else:
         empty_state(
-            "No articles indexed yet",
-            "Open Control and run Crawl Now to fetch articles, then run NLP for "
-            "sentiment and entities.",
+            "Belum ada artikel terindeks",
+            "Buka Pusat Kontrol dan jalankan Crawl Sekarang untuk mengambil artikel, "
+            "lalu jalankan NLP untuk sentimen dan entitas.",
         )
-    if st.button("Open Control — Crawl Now", key="search_to_control"):
+    if st.button("Buka Pusat Kontrol", key="search_to_control"):
         st.switch_page("pages/control.py")
     st.stop()
 
 st.markdown(
-    f"<div class='cr-eyebrow' style='margin-bottom:0.75rem;'>{heading}</div>",
+    f"<div class='cr-eyebrow'>{heading}</div>",
     unsafe_allow_html=True,
 )
 for art in results:
     render_article_card(art)
-    detail = load_article_detail(engine, int(art["id"]))
-    if detail is None:
-        continue
-    with st.expander("Detail artikel"):
-        st.markdown(f"**{detail.get('title') or 'Untitled'}**")
-        meta = [
-            str(detail.get("portal") or "unknown"),
-            f"{format_dt(detail.get('published_at'))} UTC",
-        ]
-        if detail.get("sentiment_label"):
-            score = detail.get("sentiment_score")
-            score_txt = f" ({float(score):.2f})" if score is not None else ""
-            meta.append(f"sentiment {detail['sentiment_label']!s}{score_txt}")
-        st.caption(" · ".join(meta))
-        if detail.get("snippet"):
-            st.write(detail["snippet"])
-        entities = detail.get("entities") or []
-        if entities:
-            names = ", ".join(
-                f"{item.get('canonical_name')} ({item.get('type')})"
-                for item in entities
-            )
-            st.caption(f"Entities: {names}")
-        article_url = str(detail.get("url") or art.get("url") or "")
-        if article_url:
-            st.link_button("Buka artikel asli", article_url)

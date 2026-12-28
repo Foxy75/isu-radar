@@ -12,13 +12,14 @@ from dashboard.db import get_dashboard_engine, load_entities, load_entity_detail
 from dashboard.theme import (
     empty_state,
     get_active_filters,
+    labeled_frame,
     page_banner,
     page_header,
     render_article_card,
 )
 
 page_header(
-    "ENTITAS BERNAMA // DAFTAR PANTAU",
+    "Daftar pantau",
     "Pantau Entitas",
     "Lacak kecepatan sebutan, sikap sentimen, dan entitas yang muncul bersamaan.",
 )
@@ -32,8 +33,19 @@ start_date, end_date, sources = get_active_filters()
 engine = get_dashboard_engine()
 
 col_type, col_search = st.columns([1.0, 2.2])
-entity_type = col_type.selectbox("Entity type", ["All", "PER", "ORG", "LOC", "MISC"])
-search_term = col_search.text_input("Filter entity name", placeholder="e.g. Pertamina, Prabowo")
+_ENTITY_TYPES = {
+    "Semua": None,
+    "Tokoh": "PER",
+    "Organisasi": "ORG",
+    "Lokasi": "LOC",
+    "Lainnya": "MISC",
+}
+entity_type = _ENTITY_TYPES[
+    col_type.selectbox("Jenis entitas", list(_ENTITY_TYPES))
+]
+search_term = col_search.text_input(
+    "Filter nama entitas", placeholder="mis. Pertamina, Prabowo"
+)
 
 entities = load_entities(
     engine,
@@ -45,8 +57,8 @@ entities = load_entities(
 )
 if not entities:
     empty_state(
-        "No entities found",
-        "No named entities match the active type, search, or portal filters.",
+        "Tidak ada entitas ditemukan",
+        "Belum ada entitas bernama untuk jenis, kata kunci, atau filter portal aktif.",
     )
     st.stop()
 
@@ -54,11 +66,11 @@ st.subheader("Entitas Paling Banyak Disebut")
 st.plotly_chart(entity_bar_chart(entities), width="stretch")
 
 ent_options = {
-    e["id"]: f"{e['canonical_name']} [{e['type']}] — {e['mentions']} mentions"
+    e["id"]: f"{e['canonical_name']} [{e['type']}] · {e['mentions']} sebutan"
     for e in entities
 }
 selected_eid = st.selectbox(
-    "Inspect entity",
+    "Periksa entitas",
     options=list(ent_options.keys()),
     format_func=lambda eid: ent_options[eid],
 )
@@ -72,14 +84,13 @@ detail = load_entity_detail(
 )
 ent = detail.get("entity")
 if not ent:
-    empty_state("Entity unavailable", "Selected entity could not be loaded.")
+    empty_state("Entitas tidak tersedia", "Entitas terpilih tidak dapat dimuat.")
     st.stop()
 
 st.markdown(
     f"<div class='cr-card'>"
-    f"<div class='cr-eyebrow'>ENTITY DOSSIER · {html.escape(str(ent['type']))}</div>"
-    f"<div style='font-size:1.35rem;font-weight:300;color:#f2faff;"
-    f"letter-spacing:-0.02em;'>{html.escape(str(ent['canonical_name']))}</div>"
+    f"<div class='cr-eyebrow'>DOSIER ENTITAS · {html.escape(str(ent['type']))}</div>"
+    f"<div class='cr-title-lg'>{html.escape(str(ent['canonical_name']))}</div>"
     f"</div>",
     unsafe_allow_html=True,
 )
@@ -94,7 +105,9 @@ with col_tl:
             width="stretch",
         )
     else:
-        empty_state("No timeline data", "No dated mentions match active filters.")
+        empty_state(
+            "Belum ada data linimasa", "Tidak ada sebutan bertanggal pada filter aktif."
+        )
 
 with col_sent:
     st.subheader("Sikap Sentimen")
@@ -102,14 +115,18 @@ with col_sent:
     if sent:
         st.plotly_chart(sentiment_chart(sent), width="stretch")
     else:
-        empty_state("No sentiment data", "No sentiment-scored articles for this entity.")
+        empty_state(
+            "Belum ada data sentimen", "Belum ada artikel berskor sentimen untuk entitas ini."
+        )
 
 st.subheader("Entitas Disebut Bersamaan")
 co_mentions = detail.get("co_mentions") or []
 if co_mentions:
-    st.dataframe(pd.DataFrame(co_mentions), width="stretch", hide_index=True)
+    st.dataframe(labeled_frame(pd.DataFrame(co_mentions)), width="stretch", hide_index=True)
 else:
-    empty_state("No co-mentions", "No co-occurring entities in the filtered window.")
+    empty_state(
+        "Belum ada sebutan bersamaan", "Tidak ada entitas pendamping di jendela aktif."
+    )
 
 st.subheader("Liputan Terbaru")
 articles = detail.get("articles") or []
@@ -117,4 +134,4 @@ if articles:
     for art in articles:
         render_article_card(art)
 else:
-    empty_state("No coverage", "No articles match the active filters.")
+    empty_state("Belum ada liputan", "Tidak ada artikel yang cocok dengan filter aktif.")

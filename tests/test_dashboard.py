@@ -36,6 +36,21 @@ from pipeline.models import (
 )
 
 
+def test_article_filters_sources_semantics() -> None:
+    clauses, params, expanding = dash_db._article_filters()
+    assert clauses == []
+    assert params == {}
+    assert expanding == []
+
+    clauses, _params, _expanding = dash_db._article_filters(sources=[])
+    assert clauses == ["1 = 0"]
+
+    clauses, params, expanding = dash_db._article_filters(sources=["kompas"])
+    assert "s.name IN :sources" in clauses[0]
+    assert params["sources"] == ["kompas"]
+    assert expanding
+
+
 def test_dashboard_empty_state() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

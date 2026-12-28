@@ -22,7 +22,7 @@ from dashboard.theme import (
 )
 
 page_header(
-    "PEMANTAU LONJAKAN // TRIASE",
+    "Triase sinyal",
     "Lonjakan Isu",
     "Periksa lonjakan volume tidak wajar dan tandai sinyal yang sudah ditinjau.",
 )
@@ -36,7 +36,7 @@ start_date, end_date, _ = get_active_filters()
 engine = get_dashboard_engine()
 unread_total = load_unread_alert_count(engine)
 
-col_status, _, col_ack_all = st.columns([1.2, 1.8, 1.0])
+col_status, _, col_ack_all = st.columns([1.2, 1.8, 1.0], vertical_alignment="bottom")
 status_filter = col_status.selectbox(
     "Status sinyal",
     ["all", "unread", "acknowledged"],
@@ -48,7 +48,6 @@ status_filter = col_status.selectbox(
     }[s],
 )
 with col_ack_all:
-    st.write("")
     if st.button(
         "Tandai Semua Dibaca",
         type="primary",
@@ -64,8 +63,8 @@ alerts = load_alerts(
 )
 if not alerts:
     empty_state(
-        "No matching alerts",
-        "No spike alerts exist for the selected status and date window.",
+        "Tidak ada lonjakan yang cocok",
+        "Belum ada sinyal lonjakan untuk status dan rentang tanggal yang dipilih.",
     )
     st.stop()
 
@@ -80,48 +79,40 @@ for alert in alerts:
     base = float(alert.get("baseline") or 0)
     is_unread = alert.get("notified_at") is None
     status_cls = "cr-pill cr-pill-active" if is_unread else "cr-pill"
-    status_lbl = "UNREAD" if is_unread else "ACKNOWLEDGED"
+    status_lbl = "BELUM DIBACA" if is_unread else "SUDAH DITINJAU"
 
     triggers = details.get("top_articles") or []
     trigger_rows = []
     for art in triggers:
-        a_title = html.escape(str(art.get("title") or "Source article"))
+        a_title = html.escape(str(art.get("title") or "Artikel sumber"))
         a_url = html.escape(str(art.get("url") or "#"), quote=True)
         a_snip = html.escape(str(art.get("snippet") or ""))
         snip_html = f"<div class='cr-snippet'>{a_snip}</div>" if a_snip else ""
         trigger_rows.append(
-            f"<li style='margin-bottom:0.35rem;'>"
+            f"<li>"
             f"<a class='cr-link' href='{a_url}' target='_blank' "
             f"rel='noopener noreferrer'>{a_title}</a>{snip_html}</li>"
         )
     triggers_html = (
-        "<ul style='margin:0.65rem 0 0 1.1rem;padding:0;'>"
-        + "".join(trigger_rows)
-        + "</ul>"
+        "<ul class='cr-list'>" + "".join(trigger_rows) + "</ul>"
         if trigger_rows
-        else "<div class='cr-meta'>No trigger article URLs recorded.</div>"
+        else "<div class='cr-meta'>Tautan artikel pemicu tidak tercatat.</div>"
     )
 
-    card_col, action_col = st.columns([5.2, 1.0])
-    with card_col:
-        st.markdown(
-            f"<div class='cr-card'>"
-            f"<div class='cr-eyebrow'>{stype} · {kind}</div>"
-            f"<div style='font-size:1.15rem;font-weight:300;color:#f2faff;"
-            f"letter-spacing:-0.02em;margin-bottom:0.45rem;'>{name}</div>"
-            f"<div>"
-            f"<span class='{status_cls}'>{status_lbl}</span>"
-            f"<span class='cr-pill'>{mag:.0f} VS {base:.1f} BASELINE</span>"
-            f"<span class='cr-pill'>{html.escape(format_dt(alert.get('detected_at')))} UTC</span>"
-            f"</div>{triggers_html}</div>",
-            unsafe_allow_html=True,
-        )
-    with action_col:
-        if is_unread and st.button(
-            "Tandai Dibaca",
-            key=f"ack_{alert['id']}",
-            type="secondary",
-            width="stretch",
-        ):
-            acknowledge_alert(engine, int(alert["id"]))
-            st.rerun()
+    st.markdown(
+        f"<div class='cr-card'>"
+        f"<div class='cr-eyebrow'>{stype} · {kind}</div>"
+        f"<div class='cr-title'>{name}</div>"
+        f"<div><span class='{status_cls}'>{status_lbl}</span></div>"
+        f"<div class='cr-meta'>{mag:.0f} artikel, baseline {base:.1f} · "
+        f"{html.escape(format_dt(alert.get('detected_at')))} UTC</div>"
+        f"{triggers_html}</div>",
+        unsafe_allow_html=True,
+    )
+    if is_unread and st.button(
+        "Tandai dibaca",
+        key=f"ack_{alert['id']}",
+        type="secondary",
+    ):
+        acknowledge_alert(engine, int(alert["id"]))
+        st.rerun()

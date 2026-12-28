@@ -48,40 +48,40 @@ def _flash(kind: str, message: str) -> None:
 
 def _jobs_section() -> None:
     st.caption(
-        "Jobs run in the same Python environment as this dashboard. Output streams "
-        "live below the header and stays available as the last action."
+        "Job berjalan di lingkungan Python yang sama dengan dasbor ini. Output "
+        "mengalir langsung di bawah header dan tetap tersimpan sebagai aksi terakhir."
     )
     running = bool(st.session_state.get("ops_job_running"))
     c1, c2, c3 = st.columns(3)
-    if c1.button("Crawl Now", disabled=running, use_container_width=True):
+    if c1.button("Crawl Sekarang", disabled=running, use_container_width=True):
         run_action("Crawl", python_args("pipeline.crawl"))
-    if c2.button("Topics", disabled=running, use_container_width=True):
+    if c2.button("Topik", disabled=running, use_container_width=True):
         run_action("Topics", python_args("nlp.topics"))
-    if c3.button("Alerts", disabled=running, use_container_width=True):
+    if c3.button("Lonjakan", disabled=running, use_container_width=True):
         run_action("Alerts", python_args("alerts.run"))
 
     st.divider()
     stage = st.selectbox(
-        "NLP stage",
+        "Tahap NLP",
         ["all", "ner", "sentiment", "embeddings"],
         index=0,
-        help="NER extracts entities, sentiment scores articles, embeddings power "
-        "topics and similarity.",
+        help="NER mengekstrak entitas, sentimen memberi skor artikel, "
+        "embedding menggerakkan topik dan kemiripan.",
     )
     c4, c5 = st.columns(2)
-    if c4.button("Run NLP", disabled=running, use_container_width=True):
+    if c4.button("Jalankan NLP", disabled=running, use_container_width=True):
         args = python_args("nlp.run")
         if stage != "all":
             args += ["--stages", stage]
         run_action(f"NLP ({stage})", args)
-    if c5.button("Full Cycle", disabled=running, use_container_width=True):
+    if c5.button("Siklus Penuh", disabled=running, use_container_width=True):
         run_action(
-            "Full Cycle (crawl → NLP → topics → alerts)",
+            "Siklus Penuh (crawl, NLP, topik, lonjakan)",
             python_args("scheduler.jobs", "--once"),
         )
     st.caption(
-        "Full Cycle runs crawl, NLP, topic clustering, and spike alerts once in "
-        "sequence. Crawl can take several minutes depending on portals."
+        "Siklus Penuh menjalankan crawl, NLP, clustering topik, dan lonjakan "
+        "sekali berurutan. Crawl bisa memakan beberapa menit tergantung portal."
     )
 
 
@@ -95,43 +95,43 @@ def _scheduler_section() -> None:
             return default
 
     st.caption(
-        "Schedule values are saved to .env. The local scheduler is not a background "
-        "service by default; start the pipeline container in Containers to run it "
-        "continuously, or use Jobs > Full Cycle manually."
+        "Nilai jadwal disimpan ke .env. Scheduler lokal bukan layanan latar "
+        "secara bawaan; mulai container pipeline di Kontainer untuk menjalankannya "
+        "terus-menerus, atau pakai Pekerjaan > Siklus Penuh secara manual."
     )
     with st.form("scheduler_form"):
         c1, c2 = st.columns(2)
         crawl = c1.number_input(
-            "Crawl interval (minutes)",
+            "Interval crawl (menit)",
             min_value=1,
             max_value=1440,
             value=_int("CRAWL_INTERVAL_MINUTES", 60),
         )
         nlp = c1.number_input(
-            "NLP interval (minutes)",
+            "Interval NLP (menit)",
             min_value=1,
             max_value=1440,
             value=_int("NLP_INTERVAL_MINUTES", 60),
         )
         alerts = c2.number_input(
-            "Alerts interval (minutes)",
+            "Interval lonjakan (menit)",
             min_value=1,
             max_value=1440,
             value=_int("ALERTS_INTERVAL_MINUTES", 60),
         )
         hour = c2.number_input(
-            "Topics hour (UTC)",
+            "Jam topik (UTC)",
             min_value=0,
             max_value=23,
             value=_int("TOPICS_CRON_HOUR", 2),
         )
         minute = c2.number_input(
-            "Topics minute",
+            "Menit topik",
             min_value=0,
             max_value=59,
             value=_int("TOPICS_CRON_MINUTE", 0),
         )
-        submitted = st.form_submit_button("Save schedule")
+        submitted = st.form_submit_button("Simpan jadwal")
     if submitted:
         try:
             ops.save_env(
@@ -148,18 +148,18 @@ def _scheduler_section() -> None:
         else:
             _flash(
                 "success",
-                "Schedule saved to .env. Restart the pipeline container to apply it.",
+                "Jadwal disimpan ke .env. Mulai ulang container pipeline untuk menerapkannya.",
             )
             st.rerun()
 
     st.divider()
     st.caption(
-        "The pipeline container runs `python -m scheduler.jobs` with Docker's "
-        "DATABASE_URL. Rebuild/start it from Containers after changing settings."
+        "Container pipeline menjalankan `python -m scheduler.jobs` dengan "
+        "DATABASE_URL milik Docker. Mulai ulang dari Kontainer setelah mengubah pengaturan."
     )
-    if st.button("Restart pipeline container"):
+    if st.button("Mulai ulang container pipeline"):
         run_action(
-            "Restart pipeline container",
+            "Mulai ulang container pipeline",
             ops.compose_service_action("pipeline", "restart"),
         )
 
@@ -167,7 +167,7 @@ def _scheduler_section() -> None:
 def _portal_section() -> None:
     names = ops.list_portal_names()
     if not names:
-        st.info("No portal YAML files found in spiders/configs.")
+        st.info("Tidak ada file YAML portal di spiders/configs.")
 
     if names:
         selected = st.selectbox("Portal", names, key="portal_select")
@@ -179,72 +179,74 @@ def _portal_section() -> None:
             active = bool(current_config.is_active)
         except Exception as error:  # noqa: BLE001
             active = False
-            st.error(f"Current YAML is invalid: {error}")
+            st.error(f"YAML saat ini tidak valid: {error}")
 
         c1, c2 = st.columns([2, 1])
         with c1:
             active_value = st.checkbox(
-                "is_active",
+                "Portal aktif",
                 value=active,
                 key=f"portal_active_{selected}",
-                help="Inactive portals are skipped by crawls.",
+                help="Portal nonaktif dilewati saat crawl.",
             )
         with c2:
-            if st.button("Save active status", use_container_width=True):
+            if st.button("Simpan status aktif", use_container_width=True):
                 try:
                     ops.toggle_portal_active(selected, active_value)
                 except Exception as error:  # noqa: BLE001
                     st.error(str(error))
                 else:
-                    _flash("success", f"Portal {selected}: is_active={active_value}.")
+                    _flash("success", f"Portal {selected}: aktif={active_value}.")
                     st.rerun()
 
         text = ops.read_portal_text(selected)
         edited = st.text_area(
-            "YAML configuration",
+            "Konfigurasi YAML",
             value=text,
             height=420,
             key=f"portal_yaml_{selected}",
-            help="Edit selectors, URLs, delays, and limits. Validated before save.",
+            help="Ubah selector, URL, jeda, dan batas. Divalidasi sebelum disimpan.",
         )
-        if st.button("Validate & Save YAML"):
+        if st.button("Validasi & simpan YAML"):
             try:
                 ops.save_portal_yaml(selected, edited)
             except Exception as error:  # noqa: BLE001
-                st.error(f"Validation failed: {error}")
+                st.error(f"Validasi gagal: {error}")
             else:
-                _flash("success", f"Portal YAML saved: {selected}.yaml")
+                _flash("success", f"YAML portal disimpan: {selected}.yaml")
                 st.rerun()
 
-    with st.expander("Add portal"):
+    with st.expander("Tambah portal"):
         with st.form("add_portal_form"):
             c1, c2 = st.columns(2)
-            name = c1.text_input("Name (lowercase, digits, underscore)", key="np_name")
-            source_name = c2.text_input("Source name (displayed)", key="np_source")
-            base_url = c1.text_input("Base URL", placeholder="https://example.com")
+            name = c1.text_input("Nama (huruf kecil, angka, garis bawah)", key="np_name")
+            source_name = c2.text_input("Nama sumber (ditampilkan)", key="np_source")
+            base_url = c1.text_input("URL dasar", placeholder="https://example.com")
             domains = c2.text_input(
-                "Allowed domains (comma separated)", placeholder="example.com"
+                "Domain diizinkan (pisahkan koma)", placeholder="example.com"
             )
             dtype = c1.selectbox(
-                "Discovery type", ["listing", "rss", "sitemap"], key="np_type"
+                "Jenis penemuan", ["listing", "rss", "sitemap"], key="np_type"
             )
             link_selector = c2.text_input(
-                "Link selector (listing only)", placeholder="article a"
+                "Selector tautan (khusus listing)", placeholder="article a"
             )
             urls_text = st.text_area(
-                "Start URLs (one per line)",
+                "URL awal (satu per baris)",
                 placeholder="https://example.com/indeks",
             )
             c3, c4 = st.columns(2)
-            title_sel = c3.text_input("Title selector (CSS)", placeholder="h1")
-            body_sel = c4.text_input("Body selector (CSS)", placeholder="article")
+            title_sel = c3.text_input("Selector judul (CSS)", placeholder="h1")
+            body_sel = c4.text_input("Selector isi (CSS)", placeholder="article")
             c5, c6 = st.columns(2)
-            max_articles = c5.number_input("Max articles", min_value=1, max_value=200, value=20)
-            delay = c6.number_input(
-                "Download delay (seconds)", min_value=0.0, max_value=60.0, value=1.0
+            max_articles = c5.number_input(
+                "Maks. artikel", min_value=1, max_value=200, value=20
             )
-            new_active = st.checkbox("Active", value=True)
-            add_submitted = st.form_submit_button("Validate & Add portal")
+            delay = c6.number_input(
+                "Jeda unduh (detik)", min_value=0.0, max_value=60.0, value=1.0
+            )
+            new_active = st.checkbox("Aktif", value=True)
+            add_submitted = st.form_submit_button("Validasi & tambah portal")
         if add_submitted:
             start_urls = [line.strip() for line in urls_text.splitlines() if line.strip()]
             data: dict[str, object] = {
@@ -271,9 +273,9 @@ def _portal_section() -> None:
             try:
                 ops.add_portal(data)
             except Exception as error:  # noqa: BLE001
-                st.error(f"Validation failed: {error}")
+                st.error(f"Validasi gagal: {error}")
             else:
-                _flash("success", f"Portal added: {name.strip()}.yaml")
+                _flash("success", f"Portal ditambahkan: {name.strip()}.yaml")
                 st.rerun()
 
 
@@ -381,9 +383,9 @@ def _settings_section() -> None:
 
 def _containers_section() -> None:
     st.caption(
-        "Docker Compose services from docker-compose.yml. The local dashboard "
-        "already uses port 8501, so do not start the `dashboard` container while "
-        "this local dashboard is running."
+        "Layanan Docker Compose dari docker-compose.yml. Dasbor lokal ini sudah "
+        "memakai port 8501, jadi jangan mulai container `dashboard` saat dasbor "
+        "lokal sedang berjalan."
     )
     cli_probe = ops.probe_docker()
     st.markdown(
@@ -395,44 +397,44 @@ def _containers_section() -> None:
         return
 
     code, output = ops.run_capture([*ops.docker_compose_args(), "ps"], timeout=20)
-    st.code(output or "(no containers)", language="text")
+    st.code(output or "(tidak ada container)", language="text")
 
-    service = st.selectbox("Service", _SERVICES, key="container_service")
+    service = st.selectbox("Layanan", _SERVICES, key="container_service")
     c1, c2, c3 = st.columns(3)
     running = bool(st.session_state.get("ops_job_running"))
-    if c1.button("Up", disabled=running, use_container_width=True):
+    if c1.button("Nyalakan", disabled=running, use_container_width=True):
         run_action(
-            f"Compose up {service}", ops.compose_service_action(service, "up")
+            f"Nyalakan layanan {service}", ops.compose_service_action(service, "up")
         )
-    if c2.button("Restart", disabled=running, use_container_width=True):
+    if c2.button("Mulai ulang", disabled=running, use_container_width=True):
         run_action(
-            f"Compose restart {service}",
+            f"Mulai ulang layanan {service}",
             ops.compose_service_action(service, "restart"),
         )
-    if c3.button("Stop", disabled=running, use_container_width=True):
+    if c3.button("Hentikan", disabled=running, use_container_width=True):
         run_action(
-            f"Compose stop {service}", ops.compose_service_action(service, "stop")
+            f"Hentikan layanan {service}", ops.compose_service_action(service, "stop")
         )
 
     st.divider()
-    logs_service = st.selectbox("Logs service", _SERVICES, key="logs_service")
-    if st.button(f"Load last 100 log lines ({logs_service})"):
+    logs_service = st.selectbox("Layanan log", _SERVICES, key="logs_service")
+    if st.button(f"Muat 100 baris log terakhir ({logs_service})"):
         code, output = ops.run_capture(
             [*ops.docker_compose_args(), "logs", "--tail", "100", logs_service],
             timeout=20,
         )
         st.session_state["ops_container_logs"] = output
         if code != 0:
-            st.warning(f"docker compose logs exited with code {code}.")
+            st.warning(f"docker compose logs keluar dengan kode {code}.")
     container_logs = st.session_state.get("ops_container_logs")
     if container_logs:
         st.code("\n".join(container_logs.splitlines()[-300:]), language="text")
         for hint in ops.troubleshoot(container_logs):
-            st.warning(f"**{hint['cause']}** — {hint['fix']}")
+            st.warning(f"**{hint['cause']}**: {hint['fix']}")
 
 
 page_header(
-    "OPERASIONAL LOKAL // KONTROL",
+    "Operasional lokal",
     "Pusat Kontrol",
     "Jalankan job pipeline, ubah jadwal dan portal, atur semua pengaturan .env, "
     "serta kelola layanan Docker dari satu halaman lokal.",

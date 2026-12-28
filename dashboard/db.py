@@ -56,10 +56,13 @@ def _article_filters(
         clauses.append(f"{article_alias}.published_at < :end_dt")
         end_next = end_date + timedelta(days=1)
         params["end_dt"] = datetime(end_next.year, end_next.month, end_next.day, tzinfo=UTC)
-    if sources:
-        clauses.append(f"{source_alias}.name IN :sources")
-        params["sources"] = list(sources)
-        expanding.append(bindparam("sources", expanding=True))
+    if sources is not None:
+        if sources:
+            clauses.append(f"{source_alias}.name IN :sources")
+            params["sources"] = list(sources)
+            expanding.append(bindparam("sources", expanding=True))
+        else:
+            clauses.append("1 = 0")
     return clauses, params, expanding
 
 
@@ -591,10 +594,13 @@ def load_scraper_health(
     clauses: list[str] = []
     params: dict[str, Any] = {"limit": limit}
     expanding: list[Any] = []
-    if sources:
-        clauses.append("s.name IN :sources")
-        params["sources"] = list(sources)
-        expanding.append(bindparam("sources", expanding=True))
+    if sources is not None:
+        if sources:
+            clauses.append("s.name IN :sources")
+            params["sources"] = list(sources)
+            expanding.append(bindparam("sources", expanding=True))
+        else:
+            clauses.append("1 = 0")
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     sql = f"""
         SELECT cr.id, s.name AS portal, cr.status, cr.started_at, cr.finished_at,
@@ -617,10 +623,13 @@ def load_source_health_summary(
     clauses: list[str] = []
     params: dict[str, Any] = {}
     expanding: list[Any] = []
-    if sources:
-        clauses.append("s.name IN :sources")
-        params["sources"] = list(sources)
-        expanding.append(bindparam("sources", expanding=True))
+    if sources is not None:
+        if sources:
+            clauses.append("s.name IN :sources")
+            params["sources"] = list(sources)
+            expanding.append(bindparam("sources", expanding=True))
+        else:
+            clauses.append("1 = 0")
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     sql = f"""
         SELECT s.name AS portal,

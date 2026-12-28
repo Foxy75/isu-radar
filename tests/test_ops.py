@@ -37,13 +37,13 @@ def test_env_read_validate_and_save(tmp_path: Path) -> None:
     assert env["CRAWL_INTERVAL_MINUTES"] == "30"
     assert env["POSTGRES_USER"] == "isu_radar"
 
-    with pytest.raises(ValueError, match="not editable"):
+    with pytest.raises(ValueError, match="tidak dapat diedit"):
         ops.save_env({"SECRET_KEY": "x"}, path=env_path)
-    with pytest.raises(ValueError, match="between"):
+    with pytest.raises(ValueError, match="antara"):
         ops.save_env({"POSTGRES_PORT": "70000"}, path=env_path)
     with pytest.raises(ValueError, match="postgresql"):
         ops.save_env({"DATABASE_URL": "mysql://bad"}, path=env_path)
-    with pytest.raises(ValueError, match="single line"):
+    with pytest.raises(ValueError, match="satu baris"):
         ops.save_env({"POSTGRES_PASSWORD": "a\nb"}, path=env_path)
 
     ops.save_env(
@@ -58,11 +58,11 @@ def test_env_read_validate_and_save(tmp_path: Path) -> None:
     assert ops.read_env(env_path)["ALERT_K_STD"] == "2.5"
     assert ops.read_env(env_path)["WE_WHOLE_WORD"] == "true"
     assert ops.read_env(env_path)["ALERT_METHOD"] == "ewma"
-    with pytest.raises(ValueError, match="between"):
+    with pytest.raises(ValueError, match="antara"):
         ops.save_env({"ALERT_EWMA_ALPHA": "1.5"}, path=env_path)
-    with pytest.raises(ValueError, match="one of"):
+    with pytest.raises(ValueError, match="salah satu dari"):
         ops.save_env({"ALERT_METHOD": "median"}, path=env_path)
-    with pytest.raises(ValueError, match="true or false"):
+    with pytest.raises(ValueError, match="true atau false"):
         ops.save_env({"WE_WHOLE_WORD": "maybe"}, path=env_path)
 
 
@@ -124,7 +124,7 @@ def test_portal_yaml_validate_toggle_and_add(
 
     toggled = ops.toggle_portal_active("contoh", False)
     assert toggled.is_active is False
-    with pytest.raises(ValueError, match="lowercase"):
+    with pytest.raises(ValueError, match="huruf kecil"):
         ops.portal_path("../evil")
 
     added = ops.add_portal(
@@ -140,8 +140,35 @@ def test_portal_yaml_validate_toggle_and_add(
     )
     assert added.name == "baru"
     assert (portal_dir / "baru.yaml").exists()
-    with pytest.raises(ValueError, match="already exists"):
+    with pytest.raises(ValueError, match="sudah ada"):
         ops.add_portal(dict(added.model_dump(), name="baru"))
+
+
+def test_list_portal_entries_and_custom_rss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    portal_dir = tmp_path / "configs"
+    portal_dir.mkdir()
+    monkeypatch.setattr(ops, "PORTAL_DIR", portal_dir)
+    ops.save_portal_yaml("contoh", _portal_text("contoh"))
+    (portal_dir / "rusak.yaml").write_text("name: [oops", encoding="utf-8")
+
+    entries = {entry["name"]: entry for entry in ops.list_portal_entries()}
+    assert entries["contoh"]["source_name"] == "Contoh"
+    assert entries["contoh"]["is_active"] is True
+    assert entries["rusak"]["name"] == "rusak"
+
+    config = ops.add_custom_rss_portal("Jogja News", "https://jogjanews.com/feed")
+    assert config.name == "jogja_news"
+    assert config.base_url == "https://jogjanews.com"
+    assert config.allowed_domains == ["jogjanews.com"]
+    assert config.discovery.type == "rss"
+    assert (portal_dir / "jogja_news.yaml").exists()
+
+    with pytest.raises(ValueError, match="Nama portal"):
+        ops.add_custom_rss_portal("   ", "https://jogjanews.com/feed")
+    with pytest.raises(ValueError, match="http"):
+        ops.add_custom_rss_portal("X", "not-a-url")
 
 
 def test_docker_probes_with_mocked_subprocess(
@@ -158,7 +185,7 @@ def test_docker_probes_with_mocked_subprocess(
 
     monkeypatch.setattr(ops, "run_capture", lambda args, **kw: (0, "running|healthy"))
     container = ops.probe_db_container()
-    assert container.ok and "healthy" in container.detail
+    assert container.ok and "sehat" in container.detail
 
     monkeypatch.setattr(ops, "run_capture", lambda args, **kw: (0, "running|starting"))
     assert ops.probe_db_container().status == "warn"
@@ -188,7 +215,7 @@ def test_troubleshooting_map() -> None:
     assert "POSTGRES_PORT" in port[0]["fix"]
 
     migration = ops.troubleshoot('psycopg.errors.UndefinedTable: relation "articles" does not exist')
-    assert any("Run Migrations" in hit["fix"] for hit in migration)
+    assert any("Jalankan Migrasi" in hit["fix"] for hit in migration)
 
     reference = ops.troubleshooting_reference()
     assert len(reference) >= 6

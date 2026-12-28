@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 import yaml
 from dotenv import dotenv_values, set_key
@@ -259,47 +260,47 @@ def as_bool(value: str | None, default: bool = False) -> bool:
 def validate_env_value(key: str, value: str) -> str:
     """Validate one whitelisted setting and return the cleaned value."""
     if key not in EDITABLE_ENV_KEYS:
-        raise ValueError(f"Setting {key!r} is not editable from the dashboard.")
+        raise ValueError(f"Pengaturan {key!r} tidak dapat diedit dari dasbor.")
     cleaned = str(value).strip()
     if "\n" in cleaned or "\r" in cleaned:
-        raise ValueError(f"{key} must be a single line.")
+        raise ValueError(f"{key} harus satu baris.")
     if key in _INT_BOUNDS:
         low, high = _INT_BOUNDS[key]
         try:
             number = int(cleaned)
         except ValueError as error:
-            raise ValueError(f"{key} must be an integer.") from error
+            raise ValueError(f"{key} harus bilangan bulat.") from error
         if not low <= number <= high:
-            raise ValueError(f"{key} must be between {low} and {high}.")
+            raise ValueError(f"{key} harus antara {low} dan {high}.")
         return str(number)
     if key in _FLOAT_BOUNDS:
         low_f, high_f = _FLOAT_BOUNDS[key]
         try:
             number_f = float(cleaned)
         except ValueError as error:
-            raise ValueError(f"{key} must be a number.") from error
+            raise ValueError(f"{key} harus angka.") from error
         if not math.isfinite(number_f) or not low_f <= number_f <= high_f:
-            raise ValueError(f"{key} must be between {low_f} and {high_f}.")
+            raise ValueError(f"{key} harus antara {low_f} dan {high_f}.")
         return str(number_f)
     if key in _BOOL_KEYS:
         if cleaned.lower() not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
-            raise ValueError(f"{key} must be true or false.")
+            raise ValueError(f"{key} harus true atau false.")
         return "true" if as_bool(cleaned) else "false"
     if key in _ENUM_VALUES:
         lowered = cleaned.lower()
         if lowered not in _ENUM_VALUES[key]:
             choices = ", ".join(_ENUM_VALUES[key])
-            raise ValueError(f"{key} must be one of: {choices}.")
+            raise ValueError(f"{key} harus salah satu dari: {choices}.")
         return lowered
     if key == "DATABASE_URL":
         if not cleaned.startswith("postgresql+psycopg://"):
             raise ValueError(
-                "DATABASE_URL must start with postgresql+psycopg://"
+                "DATABASE_URL harus diawali postgresql+psycopg://"
             )
         if "@" not in cleaned:
-            raise ValueError("DATABASE_URL must include user@host.")
+            raise ValueError("DATABASE_URL harus memuat user@host.")
     if key in {"POSTGRES_USER", "POSTGRES_DB", "POSTGRES_HOST"} and not cleaned:
-        raise ValueError(f"{key} cannot be empty.")
+        raise ValueError(f"{key} tidak boleh kosong.")
     return cleaned
 
 
@@ -323,7 +324,7 @@ def ensure_env_file(path: Path | None = None) -> bool:
         return False
     example = ENV_EXAMPLE_PATH
     if not example.exists():
-        raise FileNotFoundError(f"{example} not found")
+        raise FileNotFoundError(f"{example} tidak ditemukan")
     target.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
     return True
 
@@ -347,16 +348,16 @@ def probe_env(path: Path | None = None) -> Probe:
     if not target.exists():
         return Probe(
             "bad",
-            ".env not found.",
-            "Click Create .env from template, or copy .env.example to .env.",
+            ".env tidak ditemukan.",
+            "Klik Buat .env dari templat, atau salin .env.example ke .env.",
         )
     values = read_env(target)
     missing = [key for key in _REQUIRED_ENV if not values.get(key)]
     if missing:
         return Probe(
             "bad",
-            f".env missing required key(s): {', '.join(missing)}.",
-            "Open Settings and fill POSTGRES_* + DATABASE_URL.",
+            f".env kekurangan kunci wajib: {', '.join(missing)}.",
+            "Buka Pengaturan dan isi POSTGRES_* + DATABASE_URL.",
         )
     try:
         for key in _REQUIRED_ENV:
@@ -364,10 +365,10 @@ def probe_env(path: Path | None = None) -> Probe:
     except ValueError as error:
         return Probe(
             "bad",
-            f".env invalid: {error}",
-            "Open Settings and fix the highlighted value.",
+            f".env tidak valid: {error}",
+            "Buka Pengaturan dan perbaiki nilai yang ditandai.",
         )
-    return Probe("ok", ".env present; DATABASE_URL and POSTGRES_* valid.")
+    return Probe("ok", ".env ada; DATABASE_URL dan POSTGRES_* valid.")
 
 
 # ---------------------------------------------------------------------------
@@ -449,9 +450,9 @@ def run_capture(
             creationflags=_NO_WINDOW,
         )
     except FileNotFoundError:
-        return 127, f"Executable not found: {args[0] if args else '?'}"
+        return 127, f"Executable tidak ditemukan: {args[0] if args else '?'}"
     except subprocess.TimeoutExpired:
-        return 124, f"Command timed out after {timeout}s: {' '.join(args)}"
+        return 124, f"Perintah melewati batas waktu {timeout}s: {' '.join(args)}"
     output = "\n".join(part for part in (proc.stdout, proc.stderr) if part)
     return proc.returncode, output.strip()
 
@@ -485,7 +486,7 @@ def execute_stream(
     try:
         proc = start_process(args)
     except OSError as error:
-        message = f"Failed to start {args[0]}: {error}"
+        message = f"Gagal menjalankan {args[0]}: {error}"
         if on_line:
             on_line(message)
         return 127, message
@@ -531,8 +532,8 @@ def start_docker_desktop() -> tuple[bool, str]:
         return (
             False,
             (
-                "Docker Desktop executable not found. Start Docker Desktop manually "
-                "from the Start menu, then click Refresh checks."
+                "Executable Docker Desktop tidak ditemukan. Buka Docker Desktop "
+                "manual dari menu Start, lalu klik Segarkan pemeriksaan."
             ),
         )
     try:
@@ -549,12 +550,12 @@ def start_docker_desktop() -> tuple[bool, str]:
             ),
         )
     except OSError as error:
-        return False, f"Could not start Docker Desktop: {error}"
+        return False, f"Gagal menjalankan Docker Desktop: {error}"
     return (
         True,
         (
-            "Docker Desktop is starting. Wait until it reports running, then click "
-            "Refresh checks."
+            "Docker Desktop sedang mulai. Tunggu sampai berstatus berjalan, lalu "
+            "klik Segarkan pemeriksaan."
         ),
     )
 
@@ -563,11 +564,11 @@ def probe_docker_cli() -> Probe:
     """Check whether the docker CLI is installed."""
     cli = find_docker_cli()
     if cli:
-        return Probe("ok", f"Docker CLI found: {cli}")
+        return Probe("ok", f"CLI Docker ditemukan: {cli}")
     return Probe(
         "bad",
-        "`docker` command not found.",
-        "Install Docker Desktop and reopen the terminal / start.bat.",
+        "Perintah `docker` tidak ditemukan.",
+        "Pasang Docker Desktop lalu buka ulang terminal / start.bat.",
     )
 
 
@@ -577,8 +578,8 @@ def probe_docker() -> Probe:
     if cli is None:
         return Probe(
             "bad",
-            "DOCKER: CLI not found.",
-            "Install Docker Desktop, then click Refresh checks.",
+            "DOCKER: CLI tidak ditemukan.",
+            "Pasang Docker Desktop, lalu klik Segarkan pemeriksaan.",
         )
     code, output = run_capture(
         [cli, "info", "--format", "{{.ServerVersion}}"], timeout=8
@@ -586,15 +587,15 @@ def probe_docker() -> Probe:
     first = (output.splitlines() or ["no output"])[0].strip()
     if code == 0 and output.strip():
         version = output.strip().splitlines()[-1].strip()
-        return Probe("ok", f"Docker daemon ready (server {version}).")
+        return Probe("ok", f"Daemon Docker siap (server {version}).")
     if "cannot connect" in output.lower() or "error during connect" in output.lower():
-        detail = "DOCKER: daemon not running."
+        detail = "DOCKER: daemon tidak berjalan."
     else:
         detail = f"DOCKER: {first[:140]}"
     return Probe(
         "bad",
         detail,
-        "Start Docker Desktop (button below), wait for it to be ready, then Refresh.",
+        "Mulai Docker Desktop (tombol di bawah), tunggu sampai siap, lalu Segarkan.",
     )
 
 
@@ -608,8 +609,8 @@ def probe_db(path: Path | None = None) -> Probe:
     if not url:
         return Probe(
             "bad",
-            "DB: DATABASE_URL is not set.",
-            "Create .env and set DATABASE_URL in Control > Settings.",
+            "DB: DATABASE_URL belum diatur.",
+            "Buat .env dan atur DATABASE_URL di Pusat Kontrol > Pengaturan.",
         )
     engine = None
     try:
@@ -617,11 +618,31 @@ def probe_db(path: Path | None = None) -> Probe:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
     except Exception as error:  # noqa: BLE001 - probe reports any driver error
-        return Probe("bad", f"DB: {_row_first(str(error))}", "Start the DB stack or check DATABASE_URL.")
+        return Probe(
+            "bad",
+            f"DB: {_row_first(str(error))}",
+            "Mulai stack DB atau periksa DATABASE_URL.",
+        )
     finally:
         if engine is not None:
             engine.dispose()
-    return Probe("ok", "PostgreSQL reachable.")
+    return Probe("ok", "PostgreSQL dapat dihubungi.")
+
+
+_CONTAINER_STATES = {
+    "running": "berjalan",
+    "exited": "berhenti",
+    "created": "dibuat",
+    "restarting": "mulai ulang",
+    "paused": "jeda",
+    "dead": "mati",
+}
+
+_CONTAINER_HEALTH = {
+    "healthy": "sehat",
+    "unhealthy": "tidak sehat",
+    "starting": "mulai",
+}
 
 
 def probe_db_container() -> Probe:
@@ -630,8 +651,8 @@ def probe_db_container() -> Probe:
     if cli is None:
         return Probe(
             "bad",
-            "Container not checked: Docker CLI missing.",
-            "Install Docker Desktop first.",
+            "Container belum diperiksa: CLI Docker tidak ada.",
+            "Pasang Docker Desktop dulu.",
         )
     code, output = run_capture(
         [
@@ -646,26 +667,30 @@ def probe_db_container() -> Probe:
     if code != 0:
         return Probe(
             "bad",
-            "Container `isu-radar-db` not found.",
-            "Click Start Stack below (runs `docker compose up -d --wait db`).",
+            "Container `isu-radar-db` tidak ditemukan.",
+            "Klik Mulai Stack di bawah (menjalankan `docker compose up -d --wait db`).",
         )
     parts = output.strip().split("|")
     state = parts[0] if parts else ""
     health = parts[1] if len(parts) > 1 else ""
-    detail = f"isu-radar-db: {state}" + (f" / {health}" if health else "")
+    state_label = _CONTAINER_STATES.get(state, state)
+    health_label = _CONTAINER_HEALTH.get(health, health)
+    detail = f"isu-radar-db: {state_label}" + (
+        f" / {health_label}" if health_label else ""
+    )
     if state == "running" and health in {"", "healthy"}:
         return Probe("ok", detail + ".")
     if state == "running" and health == "starting":
         return Probe(
             "warn",
             detail + ".",
-            "Postgres is still starting; wait a few seconds and Refresh.",
+            "Postgres masih mulai; tunggu beberapa detik lalu Segarkan.",
         )
     return Probe(
         "bad",
         detail + ".",
-        "Click Start Stack. If it keeps failing, run `docker compose logs db` in "
-        "Container & Logs.",
+        "Klik Mulai Stack. Jika tetap gagal, jalankan `docker compose logs db` di "
+        "Container & Log.",
     )
 
 
@@ -679,13 +704,13 @@ def probe_alembic(path: Path | None = None) -> Probe:
     try:
         heads = set(ScriptDirectory.from_config(cfg).get_heads())
     except Exception as error:  # noqa: BLE001
-        return Probe("bad", f"Alembic config error: {_row_first(str(error))}", "")
+        return Probe("bad", f"Kesalahan konfigurasi Alembic: {_row_first(str(error))}", "")
     if not heads:
-        return Probe("bad", "No Alembic head found.", "Check alembic/versions.")
+        return Probe("bad", "Head Alembic tidak ditemukan.", "Periksa alembic/versions.")
 
     url = database_url_from_env(path)
     if not url:
-        return Probe("bad", "DB URL missing.", "Set DATABASE_URL in Settings.")
+        return Probe("bad", "URL DB belum diatur.", "Atur DATABASE_URL di Pengaturan.")
     engine = None
     try:
         engine = get_engine(url)
@@ -694,19 +719,19 @@ def probe_alembic(path: Path | None = None) -> Probe:
     except Exception as error:  # noqa: BLE001
         return Probe(
             "bad",
-            f"Migrations: {_row_first(str(error))}",
-            "Start the database first, then click Run Migrations.",
+            f"Migrasi: {_row_first(str(error))}",
+            "Mulai database dulu, lalu klik Jalankan Migrasi.",
         )
     finally:
         if engine is not None:
             engine.dispose()
     if current == heads:
-        return Probe("ok", f"Schema at head: {', '.join(sorted(heads))}.")
-    shown = ", ".join(sorted(current)) or "none"
+        return Probe("ok", f"Skema di head: {', '.join(sorted(heads))}.")
+    shown = ", ".join(sorted(current)) or "kosong"
     return Probe(
         "bad",
-        f"Database revision {shown}; head is {', '.join(sorted(heads))}.",
-        "Click Run Migrations (`alembic upgrade head`).",
+        f"Revisi database {shown}; head adalah {', '.join(sorted(heads))}.",
+        "Klik Jalankan Migrasi (`alembic upgrade head`).",
     )
 
 
@@ -718,8 +743,8 @@ def probe_portals() -> Probe:
     if not files:
         return Probe(
             "bad",
-            "No portal YAML files found.",
-            "Add a portal in Control > Portals.",
+            "Tidak ada file YAML portal.",
+            "Tambah portal di Pusat Kontrol > Portal.",
         )
     errors: list[str] = []
     active = 0
@@ -732,12 +757,12 @@ def probe_portals() -> Probe:
     if errors:
         return Probe(
             "bad",
-            f"{len(errors)} portal config(s) invalid — " + " | ".join(errors)[:220],
-            "Fix YAML in Control > Portals.",
+            f"{len(errors)} konfigurasi portal tidak valid: " + " | ".join(errors)[:220],
+            "Perbaiki YAML di Pusat Kontrol > Portal.",
         )
-    detail = f"{len(files)} portal config(s) valid ({active} active)."
+    detail = f"{len(files)} konfigurasi portal valid ({active} aktif)."
     if active == 0:
-        return Probe("warn", detail, "Activate at least one portal in Control > Portals.")
+        return Probe("warn", detail, "Aktifkan minimal satu portal di Pusat Kontrol > Portal.")
     return Probe("ok", detail)
 
 
@@ -756,12 +781,12 @@ def probe_model() -> Probe:
         has_tok = any((base / name).exists() for name in tokenizer_candidates)
         has_model = any((base / name).exists() for name in onnx_candidates)
         if has_tok and has_model:
-            return Probe("ok", f"Local model ready: {base}.")
+            return Probe("ok", f"Model lokal siap: {base}.")
         return Probe(
             "bad",
-            f"EMBED_MODEL_DIR set to {base} but tokenizer/model file missing.",
-            "Point EMBED_MODEL_DIR to the folder with tokenizer.json and ONNX "
-            "file, or clear it to use the Hugging Face cache.",
+            f"EMBED_MODEL_DIR diatur ke {base} tetapi file tokenizer/model tidak ada.",
+            "Arahkan EMBED_MODEL_DIR ke folder berisi tokenizer.json dan file ONNX, "
+            "atau kosongkan untuk memakai cache Hugging Face.",
         )
     repo = (
         os.getenv("EMBED_ONNX_REPO")
@@ -782,15 +807,15 @@ def probe_model() -> Probe:
     except Exception as error:  # noqa: BLE001
         return Probe(
             "warn",
-            f"Model cache check unavailable: {_row_first(str(error))}",
-            "Click Test Model to resolve/download the ONNX model.",
+            f"Pemeriksaan cache model tidak tersedia: {_row_first(str(error))}",
+            "Klik Uji Model untuk mengambil/mengunduh model ONNX.",
         )
     if has_tok and has_model:
-        return Probe("ok", f"Model cached: {repo}.")
+        return Probe("ok", f"Model tersimpan di cache: {repo}.")
     return Probe(
         "warn",
-        f"Model not cached yet: {repo}.",
-        "Click Test Model (needs internet) or set EMBED_MODEL_DIR to a local model.",
+        f"Model belum ada di cache: {repo}.",
+        "Klik Uji Model (butuh internet) atau atur EMBED_MODEL_DIR ke model lokal.",
     )
 
 
@@ -798,7 +823,7 @@ def probe_articles(path: Path | None = None) -> Probe:
     """Check whether the articles table has any indexed rows."""
     url = database_url_from_env(path)
     if not url:
-        return Probe("bad", "DB URL missing.", "Set DATABASE_URL in Settings.")
+        return Probe("bad", "URL DB belum diatur.", "Atur DATABASE_URL di Pengaturan.")
     engine = None
     try:
         engine = get_engine(url)
@@ -807,18 +832,18 @@ def probe_articles(path: Path | None = None) -> Probe:
     except Exception as error:  # noqa: BLE001
         return Probe(
             "bad",
-            f"Articles: {_row_first(str(error))}",
-            "Complete DB setup and migrations first.",
+            f"Artikel: {_row_first(str(error))}",
+            "Selesaikan penyiapan DB dan migrasi dulu.",
         )
     finally:
         if engine is not None:
             engine.dispose()
     if count > 0:
-        return Probe("ok", f"{count} article(s) indexed.")
+        return Probe("ok", f"{count} artikel terindeks.")
     return Probe(
         "warn",
-        "No articles indexed yet.",
-        "Click Crawl Now, then run NLP for sentiment/topics.",
+        "Belum ada artikel terindeks.",
+        "Klik Crawl Sekarang, lalu jalankan NLP untuk sentimen/topik.",
     )
 
 
@@ -834,10 +859,43 @@ def list_portal_names() -> list[str]:
     return [path.stem for path in sorted(PORTAL_DIR.glob("*.yaml"))]
 
 
+def list_portal_entries() -> list[dict[str, Any]]:
+    """Return every portal YAML with display name and active flag."""
+    from spiders.config import load_config
+
+    entries: list[dict[str, Any]] = []
+    if not PORTAL_DIR.exists():
+        return entries
+    for path in sorted(PORTAL_DIR.glob("*.yaml")):
+        try:
+            config = load_config(path)
+        except Exception:  # noqa: BLE001 - one broken YAML must not hide the rest
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            except Exception:  # noqa: BLE001 - unparsable YAML still lists its stem
+                data = {}
+            entries.append(
+                {
+                    "name": path.stem,
+                    "source_name": str(data.get("source_name") or path.stem),
+                    "is_active": bool(data.get("is_active", True)),
+                }
+            )
+            continue
+        entries.append(
+            {
+                "name": config.name,
+                "source_name": config.source_name,
+                "is_active": config.is_active,
+            }
+        )
+    return entries
+
+
 def portal_path(name: str) -> Path:
     """Resolve a portal YAML path with name validation."""
     if not _PORTAL_NAME_RE.match(name):
-        raise ValueError("Portal name must use lowercase letters, digits, underscore.")
+        raise ValueError("Nama portal harus huruf kecil, angka, dan garis bawah.")
     return PORTAL_DIR / f"{name}.yaml"
 
 
@@ -851,7 +909,7 @@ def _validated_portal_data(text: str, path: Path) -> tuple[dict[str, Any], Any]:
 
     data = yaml.safe_load(text)
     if not isinstance(data, dict):
-        raise TypeError("YAML must be a mapping (key: value).")
+        raise TypeError("YAML harus berupa mapping (kunci: nilai).")
     model_data = dict(data)
     model_data.setdefault("config_path", path.as_posix())
     config = PortalConfig.model_validate(model_data)
@@ -890,7 +948,7 @@ def add_portal(data: Mapping[str, Any]) -> Any:
     name = str(data.get("name") or "")
     path = portal_path(name)
     if path.exists():
-        raise ValueError(f"Portal {name!r} already exists.")
+        raise ValueError(f"Portal {name} sudah ada.")
     model_data = dict(data)
     model_data["config_path"] = path.as_posix()
     config = PortalConfig.model_validate(model_data)
@@ -901,6 +959,40 @@ def add_portal(data: Mapping[str, Any]) -> Any:
         encoding="utf-8",
     )
     return config
+
+
+def add_custom_rss_portal(
+    source_name: str,
+    rss_url: str,
+    title_selector: str = "h1",
+    body_selector: str = "article p, p",
+) -> Any:
+    """Create an RSS portal config from a display name and feed URL."""
+    label = source_name.strip()
+    url = rss_url.strip()
+    if not label:
+        raise ValueError("Nama portal wajib diisi.")
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("URL RSS harus diawali http:// atau https://.")
+    name = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+    if not name:
+        raise ValueError("Nama portal harus mengandung huruf atau angka.")
+    base_url = f"{parsed.scheme}://{parsed.netloc}"
+    return add_portal(
+        {
+            "name": name,
+            "source_name": label,
+            "base_url": base_url,
+            "start_urls": [url],
+            "discovery": {"type": "rss", "urls": [url]},
+            "allowed_domains": [parsed.netloc.lower().lstrip(".")],
+            "selectors": {
+                "title": title_selector.strip() or "h1",
+                "body": body_selector.strip() or "article p, p",
+            },
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -915,10 +1007,10 @@ _TROUBLESHOOTING: list[tuple[tuple[str, ...], str, str]] = [
             "is the docker daemon running",
             "docker daemon not running",
         ),
-        "Docker daemon is not running.",
+        "Daemon Docker tidak berjalan.",
         (
-            "Click Start Docker Desktop on Setup & Verify. Wait for Docker to be "
-            "ready, then click Refresh checks."
+            "Klik Mulai Docker Desktop di Pengaturan Awal. Tunggu Docker siap, "
+            "lalu klik Segarkan pemeriksaan."
         ),
     ),
     (
@@ -928,20 +1020,20 @@ _TROUBLESHOOTING: list[tuple[tuple[str, ...], str, str]] = [
             "bind for 0.0.0.0",
             "ports are not available",
         ),
-        "Port already used by another process.",
+        "Port sudah dipakai proses lain.",
         (
-            "Change POSTGRES_PORT in Control > Settings (e.g. 5433) and update "
-            "DATABASE_URL's port, then Start Stack. For 8501, close the other "
-            "Streamlit process."
+            "Ubah POSTGRES_PORT di Pusat Kontrol > Pengaturan (mis. 5433) dan "
+            "sesuaikan port DATABASE_URL, lalu Mulai Stack. Untuk 8501, tutup "
+            "proses Streamlit lain."
         ),
     ),
     (
         ("password authentication failed",),
-        "Database password mismatch.",
+        "Password database tidak cocok.",
         (
-            "The existing postgres_data volume was created with another password. "
-            "Align POSTGRES_PASSWORD/DATABASE_URL with that password, or reset the "
-            "volume with `docker compose down -v` (WARNING: deletes all local data)."
+            "Volume postgres_data yang ada dibuat dengan password lain. Samakan "
+            "POSTGRES_PASSWORD/DATABASE_URL dengan password itu, atau reset volume "
+            "dengan `docker compose down -v` (PERINGATAN: menghapus semua data lokal)."
         ),
     ),
     (
@@ -951,17 +1043,16 @@ _TROUBLESHOOTING: list[tuple[tuple[str, ...], str, str]] = [
             "server closed the connection",
             "connection to server",
         ),
-        "PostgreSQL is not accepting connections.",
+        "PostgreSQL belum menerima koneksi.",
         (
-            "Wait until the db container is healthy (Start Stack), check "
-            "Container & Logs for `isu-radar-db`, and confirm POSTGRES_PORT in "
-            "DATABASE_URL."
+            "Tunggu container db sehat (Mulai Stack), periksa Container & Log untuk "
+            "`isu-radar-db`, dan pastikan POSTGRES_PORT di DATABASE_URL."
         ),
     ),
     (
         ("does not exist", "undefinedtable", "relation"),
-        "Database schema is missing or migrated incorrectly.",
-        "Click Run Migrations on Setup & Verify, then Refresh checks.",
+        "Skema database belum ada atau migrasi salah.",
+        "Klik Jalankan Migrasi di Pengaturan Awal, lalu Segarkan pemeriksaan.",
     ),
     (
         (
@@ -972,10 +1063,10 @@ _TROUBLESHOOTING: list[tuple[tuple[str, ...], str, str]] = [
             "certificate verify failed",
             "connectionerror",
         ),
-        "Model download failed (network/proxy).",
+        "Unduhan model gagal (jaringan/proxy).",
         (
-            "Check internet access and retry Test Model, or download the ONNX "
-            "model + tokenizer.json manually and set EMBED_MODEL_DIR in Settings."
+            "Periksa akses internet dan ulangi Uji Model, atau unduh model ONNX + "
+            "tokenizer.json manual lalu atur EMBED_MODEL_DIR di Pengaturan."
         ),
     ),
     (
@@ -986,10 +1077,10 @@ _TROUBLESHOOTING: list[tuple[tuple[str, ...], str, str]] = [
             "http 403",
             "status 403",
         ),
-        "Portal refuses automated access / robots.txt disallows it.",
+        "Portal menolak akses otomatis / robots.txt melarangnya.",
         (
-            "Increase download_delay in Control > Portals, pick another portal, or "
-            "disable the portal. Do not bypass robots.txt."
+            "Naikkan download_delay di Pusat Kontrol > Portal, pilih portal lain, "
+            "atau nonaktifkan portal. Jangan lewati robots.txt."
         ),
     ),
     (
@@ -999,15 +1090,15 @@ _TROUBLESHOOTING: list[tuple[tuple[str, ...], str, str]] = [
             "no such file or directory: 'docker'",
             "executable not found",
         ),
-        "Docker CLI is not installed or not on PATH.",
-        "Install Docker Desktop, reopen the terminal / start.bat, then retry.",
+        "CLI Docker belum terpasang atau tidak ada di PATH.",
+        "Pasang Docker Desktop, buka ulang terminal / start.bat, lalu coba lagi.",
     ),
     (
         ("no module named", "modulenotfounderror"),
-        "Python dependency missing in the active environment.",
+        "Dependensi Python tidak ada di lingkungan aktif.",
         (
-            "Run `uv sync --extra dev` in the project folder (developer step), then "
-            "restart start.bat."
+            "Jalankan `uv sync --extra dev` di folder proyek (langkah developer), "
+            "lalu mulai ulang start.bat."
         ),
     ),
 ]
