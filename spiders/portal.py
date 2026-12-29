@@ -8,12 +8,15 @@ from pathlib import Path
 from time import perf_counter
 from typing import ClassVar
 
+import scrapling.engines.static as _scrapling_static
+from curl_cffi import CurlOpt
 from scrapling.fetchers import FetcherSession
 from scrapling.spiders import Request, Response, SessionManager, Spider
 
 from spiders.config import PortalConfig
 from spiders.extract import (
     extract_links,
+    extract_rss_items,
     extract_rss_links,
     extract_sitemap_links,
     normalize_url,
@@ -21,7 +24,23 @@ from spiders.extract import (
 from spiders.extract import (
     parse_article as parse_article_page,
 )
-from spiders.storage import get_adaptive_db_path, save_raw_html
+from spiders.storage import (
+    get_adaptive_db_path,
+    get_raw_html_dir,
+    save_raw_html,
+)
+
+# curl_cffi's async resolver can time out on some Windows hosts. IPv4 resolves
+# reliably; apply it to every Scrapling async session.
+_original_async_session = _scrapling_static.AsyncCurlSession
+if not getattr(_original_async_session, "_isuradar_ipv4", False):
+
+    def _ipv4_async_session(*args, **kwargs):
+        kwargs.setdefault("curl_options", {CurlOpt.IPRESOLVE: 1})
+        return _original_async_session(*args, **kwargs)
+
+    _ipv4_async_session._isuradar_ipv4 = True  # type: ignore[attr-defined]
+    _scrapling_static.AsyncCurlSession = _ipv4_async_session
 
 
 def build_spider(
@@ -35,15 +54,20 @@ def build_spider(
     The spider obeys robots.txt, throttles requests, skips known URLs,
     saves raw HTML, and yields normalized article dictionaries.
     """
-    target_dir = raw_dir or Path(os.getenv("RAW_HTML_DIR", "data/raw"))
+    target_dir = raw_dir or get_raw_html_dir()
+    save_raw = raw_dir is not None or os.getenv(
+        "SAVE_RAW_HTML", ""
+    ).strip().lower() in {"1", "true", "yes", "on"}
     known_set = {normalize_url(url) for url in (known_urls or set())}
     db_path = adaptive_db or get_adaptive_db_path()
+    url_types: dict[str, str] = {}
+    for url, discovery in config.iter_discovery_urls():
+        url_types[url] = discovery.type
+        url_types[normalize_url(url, drop_query=False)] = discovery.type
 
     class PortalSpider(Spider):
         name = config.name
-        start_urls: ClassVar[list[str]] = list(
-            config.discovery.urls or config.start_urls
-        )
+        start_urls: ClassVar[list[str]] = list(config.start_urls)
         allowed_domains: ClassVar[set[str]] = set(config.allowed_domains)
         robots_txt_obey = True
         download_delay = config.download_delay
@@ -53,6 +77,7 @@ def build_spider(
 
         def __init__(self, *args, **kwargs):
             self._known_urls = known_set
+            self._url_types = url_types
             self._queued = 0
             self.pages_attempted = 0
             self.pages_ok = 0
@@ -96,7 +121,29 @@ def build_spider(
                 )
                 return
 
-            discovery_type = config.discovery.type
+            discovery_type = self._url_types.get(response.url)
+            if discovery_type is None:
+                discovery_type = self._url_types.get(
+                    normalize_url(response.url, drop_query=False)
+                )
+            if discovery_type is None:
+                discovery_type = config.discovery.type
+
+            if discovery_type == "rss" and not config.fetch_articles:
+                for item in extract_rss_items(
+                    response.body, config, response.url
+                ):
+                    if normalize_url(str(item["url"])) in self._known_urls:
+                        continue
+                    if self._queued >= config.max_articles:
+                        break
+                    self._queued += 1
+                    item["source"] = config.name
+                    item["language"] = config.language
+                    item["scraped_at"] = datetime.now(UTC).isoformat()
+                    yield item
+                return
+
             if discovery_type == "rss":
                 links = extract_rss_links(response.body, config, response.url)
             elif discovery_type == "sitemap":
@@ -106,12 +153,19 @@ def build_spider(
             else:
                 links = extract_links(response, config, response.url)
 
+            queued_here = 0
             for link in links:
                 if normalize_url(link) in self._known_urls:
                     continue
                 if self._queued >= config.max_articles:
                     break
+                if (
+                    config.max_links_per_page is not None
+                    and queued_here >= config.max_links_per_page
+                ):
+                    break
                 self._queued += 1
+                queued_here += 1
                 yield response.follow(link, callback=self.parse_article)
 
         async def parse_article(self, response: Response):
@@ -120,8 +174,12 @@ def build_spider(
                 self.pages_failed += 1
                 self._errors.append(f"HTTP {response.status}: {response.url}")
                 return
-            raw_path = save_raw_html(
-                target_dir, config.name, response.url, response.body
+            raw_path = (
+                save_raw_html(
+                    target_dir, config.name, response.url, response.body
+                )
+                if save_raw
+                else None
             )
             item = parse_article_page(response, response.url, config)
             if item is None:
@@ -132,7 +190,8 @@ def build_spider(
                 return
             self.pages_ok += 1
             item["source"] = config.name
-            item["raw_html_ref"] = str(raw_path)
+            if raw_path is not None:
+                item["raw_html_ref"] = str(raw_path)
             item["language"] = config.language
             item["scraped_at"] = datetime.now(UTC).isoformat()
             yield item

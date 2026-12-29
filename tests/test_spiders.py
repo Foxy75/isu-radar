@@ -10,7 +10,12 @@ from types import SimpleNamespace
 import pytest
 from scrapling.parser import Selector
 
-from spiders.config import DEFAULT_USER_AGENT, load_all_configs, load_config
+from spiders.config import (
+    DEFAULT_USER_AGENT,
+    DiscoveryConfig,
+    load_all_configs,
+    load_config,
+)
 from spiders.extract import (
     extract_links,
     extract_rss_links,
@@ -18,7 +23,7 @@ from spiders.extract import (
     parse_article,
 )
 from spiders.portal import build_spider
-from spiders.storage import save_raw_html
+from spiders.storage import clear_cache, get_cache_dir, save_raw_html
 
 CONFIG_DIR = Path(__file__).parents[1] / "spiders" / "configs"
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -78,7 +83,7 @@ def test_extract_links_filters_duplicates(
 ) -> None:
     """Links are absolute, de-duplicated, and filtered per portal."""
     config = load_config(CONFIG_DIR / f"{name}.yaml")
-    base_url = config.start_urls[0]
+    base_url = config.base_url
     page = Selector(listing)
 
     assert extract_links(page, config, base_url) == expected
@@ -88,7 +93,7 @@ def test_extract_rss_and_sitemap_links() -> None:
     """RSS and sitemap link extractors filter by domain and regex."""
     kompas = load_config(CONFIG_DIR / "kompas.yaml")
     rss_xml = (FIXTURES_DIR / "kompas_rss.xml").read_text(encoding="utf-8")
-    assert extract_rss_links(rss_xml, kompas, kompas.discovery.urls[0]) == [
+    assert extract_rss_links(rss_xml, kompas, kompas.start_urls[0]) == [
         "https://www.kompas.com/tren/read/2026/11/30/190000965/story",
         "https://www.kompas.com/tren/read/2026/11/29/100000001/old-story",
     ]
@@ -254,7 +259,15 @@ def test_fourth_portal_yaml_only(tmp_path: Path) -> None:
 
 def test_incremental_skip_known_urls(tmp_path: Path) -> None:
     """Spider discovery skips URLs already known before queueing requests."""
-    config = load_config(CONFIG_DIR / "kompas.yaml")
+    config = load_config(CONFIG_DIR / "kompas.yaml").model_copy(
+        update={
+            "discovery": DiscoveryConfig(
+                type="rss", urls=["https://www.kompas.com/rss"]
+            ),
+            "discoveries": [],
+            "start_urls": ["https://www.kompas.com/rss"],
+        }
+    )
     known = {"https://www.kompas.com/tren/read/2026/11/30/190000965/story"}
     spider_cls = build_spider(
         config,
@@ -363,6 +376,20 @@ def test_save_raw_html(tmp_path: Path) -> None:
     assert path.exists()
     assert path.parent == tmp_path / "kompas"
     assert path.read_bytes() == b"<html>raw</html>"
+
+
+def test_clear_cache_removes_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clear cache removes the temporary crawl directory."""
+    monkeypatch.setenv("ISURADAR_CACHE_DIR", str(tmp_path / "cache"))
+    cache_dir = get_cache_dir()
+    (cache_dir / "raw").mkdir(parents=True)
+    (cache_dir / "raw" / "sample.html").write_text("x", encoding="utf-8")
+
+    clear_cache()
+
+    assert not cache_dir.exists()
 
 
 def test_run_cli(monkeypatch: pytest.MonkeyPatch) -> None:

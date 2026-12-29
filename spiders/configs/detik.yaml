@@ -5,13 +5,26 @@ discovery:
   type: rss
   urls:
     - https://news.detik.com/berita/rss
+discoveries:
+  - type: search
+    url_template: 'https://www.detik.com/search/searchall?query={query}&sortby=time&page={page}'
+    queries:
+      - wapres
+      - ijazah jokowi
+      - MBG
+      - APBN
+      - judol
+      - pinjol
+      - prabowo
+    max_pages: 1
 allowed_domains:
   - detik.com
 link_selector: 'a[href*="/d-"]::attr(href)'
 link_allow: 'detik\.com/.*/d-\d+/'
 body_ignore:
   - SCROLL TO CONTINUE WITH CONTENT
-max_articles: 20
+max_articles: 120
+max_links_per_page: 15
 download_delay: 1.0
 concurrent_requests_per_domain: 1
 adaptive: true

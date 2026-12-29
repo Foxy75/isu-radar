@@ -21,6 +21,7 @@ from pipeline.persist import (
 )
 from spiders.config import PortalConfig
 from spiders.portal import create_spider
+from spiders.storage import clear_cache
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,8 @@ def run_portal(
             )
             session.commit()
         raise
+    finally:
+        clear_cache()
 
     return CrawlOutcome(
         items_found=persisted.found,

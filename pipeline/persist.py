@@ -206,7 +206,7 @@ def persist_articles(
                 canonical_url=canonical_url,
                 title=str(item["title"]) if item.get("title") else None,
                 body=str(item["body"]) if item.get("body") else None,
-                author=str(item["author"]) if item.get("author") else None,
+                author=str(item["author"])[:255] if item.get("author") else None,
                 published_at=_parse_datetime(item.get("published_at")),
                 scraped_at=(
                     _parse_datetime(item.get("scraped_at"))

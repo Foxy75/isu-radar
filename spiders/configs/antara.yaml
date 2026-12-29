@@ -5,11 +5,24 @@ discovery:
   type: rss
   urls:
     - https://www.antaranews.com/rss/terkini.xml
+discoveries:
+  - type: search
+    url_template: 'https://www.antaranews.com/search?q={query}&page={page}'
+    queries:
+      - wapres
+      - ijazah jokowi
+      - MBG
+      - APBN
+      - judol
+      - pinjol
+      - prabowo
+    max_pages: 1
 allowed_domains:
   - antaranews.com
 link_selector: 'a[href*="/berita/"]::attr(href)'
 link_allow: 'antaranews\.com/berita/\d+/'
-max_articles: 20
+max_articles: 120
+max_links_per_page: 15
 download_delay: 1.5
 concurrent_requests_per_domain: 1
 adaptive: true
@@ -19,7 +32,7 @@ selectors:
   title: 'h1.detail-title, h1'
   body: 'div.post-content p, div.wrap__article-detail-content p'
   canonical_url: 'link[rel="canonical"]::attr(href)'
-  published_at: 'span.article-date, time'
+  published_at: 'meta[property="article:published_time"]::attr(content), span.article-date, time'
   author: 'span.author-name, p.text-muted'
 date:
   timezone: Asia/Jakarta

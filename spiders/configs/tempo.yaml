@@ -4,15 +4,18 @@ base_url: https://www.tempo.co
 discovery:
   type: rss
   urls:
-    - https://www.tempo.co/rss
+    - https://rss.tempo.co/nasional
+    - https://rss.tempo.co/bisnis
+    - https://rss.tempo.co/
 allowed_domains:
   - tempo.co
 link_selector: 'article a::attr(href)'
 link_allow: 'tempo\.co/(?!foto/|video/|tag/)[a-z-]+/[^/]+-\d{6,}$'
-max_articles: 20
+max_articles: 120
 download_delay: 1.5
 concurrent_requests_per_domain: 1
 adaptive: true
+fetch_articles: false
 user_agent: "IsuRadarBot/0.1 (+https://github.com/isu-radar)"
 max_retries: 2
 selectors:

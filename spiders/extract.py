@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
@@ -143,6 +144,85 @@ def extract_rss_links(
         if rel == "alternate" and href:
             raw_links.append(href)
     return _filter_links(raw_links, config, feed_url)
+
+
+def _rss_child_text(element: ET.Element, names: set[str]) -> str | None:
+    for child in element:
+        tag = child.tag.rsplit("}", 1)[-1].lower()
+        if tag in names and child.text:
+            return child.text
+    return None
+
+
+def _html_to_text(value: str) -> str:
+    if not value.strip():
+        return ""
+    return " ".join(Selector(value).get_all_text().split())
+
+
+def _rss_published_at(value: str | None, date: DateConfig) -> str | None:
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value.strip())
+    except (TypeError, ValueError, OverflowError):
+        return parse_published_at(value, date)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=ZoneInfo(date.timezone))
+    return parsed.astimezone(UTC).isoformat()
+
+
+def extract_rss_items(
+    content: str | bytes, config: PortalConfig, feed_url: str
+) -> list[dict[str, str | None]]:
+    """Extract normalized article items directly from an RSS/Atom feed.
+
+    Used when portal article pages are blocked (``fetch_articles: false``).
+    """
+    root = _parse_xml(content)
+    if root is None:
+        return []
+    items: list[dict[str, str | None]] = []
+    seen: set[str] = set()
+    for entry in [*root.findall(".//{*}item"), *root.findall(".//{*}entry")]:
+        link = _rss_child_text(entry, {"link"})
+        if not link:
+            link_el = entry.find("{*}link")
+            if link_el is not None:
+                link = link_el.attrib.get("href") or link_el.text
+        if not link:
+            continue
+        absolute = urljoin(feed_url, link.strip())
+        if not _host_allowed(urlsplit(absolute).netloc, config.allowed_domains):
+            continue
+        normalized = normalize_url(absolute)
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        title = _html_to_text(_rss_child_text(entry, {"title"}) or "")
+        description = _rss_child_text(
+            entry, {"description", "summary", "content", "encoded"}
+        )
+        body = _html_to_text(description or "")
+        if not title:
+            continue
+        items.append(
+            {
+                "url": normalized,
+                "canonical_url": normalized,
+                "title": title,
+                "body": body or title,
+                "author": None,
+                "published_at": _rss_published_at(
+                    _rss_child_text(
+                        entry, {"pubdate", "published", "updated", "date"}
+                    ),
+                    config.date,
+                ),
+                "language": config.language,
+            }
+        )
+    return items
 
 
 def extract_sitemap_links(
@@ -356,6 +436,8 @@ def parse_article(
             )
             or None
         )
+    if author and len(author) > 255:
+        author = None
     if not author and config.json_ld is not None:
         author = _json_ld_author(page, config.json_ld.author or "author")
 
